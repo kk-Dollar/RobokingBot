@@ -316,9 +316,15 @@ velocity_smoother:
     velocity_timeout: 1.0
 
 # Safety layer on the 2D LiDAR, independent of planning and the costmaps. It
-# filters the final velocity command: anything inside the STOP zone -> zero
-# velocity; inside the SLOWDOWN zone -> 40 % speed. (Like the protective /
-# warning fields of a real safety laser scanner.)
+# filters the final velocity command (like the warning / protective fields of a
+# real safety laser scanner):
+#   SLOWDOWN zone (1 m in front)  -> 40 % speed
+#   APPROACH (protective)         -> simulates the robot footprint along the
+#     current command and limits it so there is never a collision within the
+#     next 1.2 s: brakes to a stop in front of an obstacle (at 0.8 m/s braking
+#     starts ~1 m out), but still allows backing away / turning clear.
+# A fixed "stop" box was rejected: in Humble it zeroes ALL motion while anything
+# is inside it, so a robot stopped next to an obstacle could never recover.
 collision_monitor:
   ros__parameters:
     base_frame_id: base_footprint
@@ -329,14 +335,15 @@ collision_monitor:
     source_timeout: 1.0                  # no scan for 1 s -> stop (fail safe)
     base_shift_correction: true
     stop_pub_timeout: 2.0
-    polygons: ["PolygonStop", "PolygonSlow"]
-    PolygonStop:                         # 0.3 m in front of the sensors
+    polygons: ["FootprintApproach", "PolygonSlow"]
+    FootprintApproach:
       type: polygon
-      points: [0.88, 0.45, 0.88, -0.45, 0.58, -0.45, 0.58, 0.45]
-      action_type: stop
+      action_type: approach
+      footprint_topic: local_costmap/published_footprint
+      time_before_collision: 1.2
+      simulation_time_step: 0.05
       max_points: 3
-      visualize: true
-      polygon_pub_topic: polygon_stop
+      visualize: false
       enabled: true
     PolygonSlow:                         # up to 1.0 m in front
       type: polygon
