@@ -22,7 +22,9 @@
   <xacro:property name="cam_z" value="0.30"/>
   <xacro:property name="cam_pitch" value="${15 * pi / 180}"/>
 
-  <xacro:macro name="sensor_link" params="name parent xyz rpy *geom mat">
+  <!-- Sensor link. Visual: CAD mesh (vx vy vz / vrpy = mesh offset in the link
+       frame) or the primitive in *geom. Masses are the real parts' datasheet values. -->
+  <xacro:macro name="sensor_link" params="name parent xyz rpy mass vxyz vrpy *geom mat">
     <joint name="${name}_joint" type="fixed">
       <parent link="${parent}"/>
       <child link="${name}"/>
@@ -30,41 +32,58 @@
     </joint>
     <link name="${name}">
       <visual>
-        <xacro:insert_block name="geom"/>
+        <xacro:if value="${use_meshes}">
+          <origin xyz="${vxyz}" rpy="${vrpy}"/>
+          <geometry><mesh filename="${mesh_dir}/${name}.stl" scale="0.001 0.001 0.001"/></geometry>
+        </xacro:if>
+        <xacro:unless value="${use_meshes}">
+          <xacro:insert_block name="geom"/>
+        </xacro:unless>
         <material name="${mat}"/>
       </visual>
       <inertial>
-        <mass value="0.3"/>
-        <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0003" iyz="0" izz="0.0003"/>
+        <mass value="${mass}"/>
+        <inertia ixx="${mass * 0.001}" ixy="0" ixz="0" iyy="${mass * 0.001}" iyz="0" izz="${mass * 0.001}"/>
       </inertial>
     </link>
   </xacro:macro>
 
-  <!-- ===== Mast for the 3D LiDAR ===== -->
-  <joint name="mast_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="mast_link"/>
-    <origin xyz="0 0 ${(body_h + lidar3d_z - 0.04) / 2 - wheel_r}"/>
-  </joint>
-  <link name="mast_link">
-    <visual>
-      <geometry><cylinder radius="0.03" length="${lidar3d_z - 0.04 - body_h}"/></geometry>
-      <material name="amr_grey"/>
-    </visual>
-  </link>
+  <!-- 3D LiDAR mast: part of the base_link CAD mesh; primitive only without meshes -->
+  <xacro:unless value="${use_meshes}">
+    <joint name="mast_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="mast_link"/>
+      <origin xyz="0 0 ${(body_h + lidar3d_z - 0.036) / 2 - wheel_r}"/>
+    </joint>
+    <link name="mast_link">
+      <visual>
+        <geometry><cylinder radius="0.03" length="${lidar3d_z - 0.036 - body_h}"/></geometry>
+        <material name="amr_grey"/>
+      </visual>
+    </link>
+  </xacro:unless>
 
-  <xacro:sensor_link name="lidar_3d_link" parent="base_link"
-                     xyz="0 0 ${lidar3d_z - wheel_r}" rpy="0 0 0" mat="amr_black">
+  <!-- VLP-16: 0.83 kg -->
+  <xacro:sensor_link name="lidar_3d_link" parent="base_link" mass="0.83"
+                     xyz="0 0 ${lidar3d_z - wheel_r}" rpy="0 0 0"
+                     vxyz="0 0 ${-lidar3d_z}" vrpy="0 0 0" mat="amr_black">
     <geometry><cylinder radius="0.052" length="0.072"/></geometry>
   </xacro:sensor_link>
 
-  <xacro:sensor_link name="lidar_2d_link" parent="base_link"
-                     xyz="${lidar2d_x} 0 ${lidar2d_z - wheel_r}" rpy="0 0 0" mat="amr_yellow">
+  <!-- SICK TiM-class 2D scanner: 0.25 kg -->
+  <xacro:sensor_link name="lidar_2d_link" parent="base_link" mass="0.25"
+                     xyz="${lidar2d_x} 0 ${lidar2d_z - wheel_r}" rpy="0 0 0"
+                     vxyz="${-lidar2d_x} 0 ${-lidar2d_z}" vrpy="0 0 0" mat="amr_yellow">
     <geometry><cylinder radius="0.03" length="0.06"/></geometry>
   </xacro:sensor_link>
 
-  <xacro:sensor_link name="camera_link" parent="base_link"
-                     xyz="${cam_x} 0 ${cam_z - wheel_r}" rpy="0 ${cam_pitch} 0" mat="amr_grey">
+  <!-- RealSense D435: 0.072 kg. The CAD mesh is already tilted in the CAD frame,
+       so its visual is counter-rotated by the joint pitch:
+       offset = -R_y(-pitch) * (cam_x, 0, cam_z), rpy = (0, -pitch, 0). -->
+  <xacro:sensor_link name="camera_link" parent="base_link" mass="0.072"
+                     xyz="${cam_x} 0 ${cam_z - wheel_r}" rpy="0 ${cam_pitch} 0"
+                     vxyz="${-(cos(cam_pitch) * cam_x - sin(cam_pitch) * cam_z)} 0 ${-(sin(cam_pitch) * cam_x + cos(cam_pitch) * cam_z)}"
+                     vrpy="0 ${-cam_pitch} 0" mat="amr_grey">
     <geometry><box size="0.025 0.09 0.025"/></geometry>
   </xacro:sensor_link>
 

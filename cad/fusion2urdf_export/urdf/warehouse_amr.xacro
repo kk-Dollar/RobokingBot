@@ -1,0 +1,219 @@
+<?xml version="1.0" ?>
+<robot name="warehouse_amr" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+<xacro:include filename="$(find warehouse_amr_description)/urdf/materials.xacro" />
+<xacro:include filename="$(find warehouse_amr_description)/urdf/warehouse_amr.ros2control" />
+<xacro:include filename="$(find warehouse_amr_description)/urdf/warehouse_amr.gazebo" />
+<link name="base_link">
+  <inertial>
+    <origin xyz="0.0065253096088507 3.018099805440564e-15 0.20933822406310637" rpy="0 0 0"/>
+    <mass value="62.795850419726015"/>
+    <inertia ixx="5.534253" iyy="8.101477" izz="11.239551" ixy="-0.0" iyz="0.0" ixz="0.001524"/>
+  </inertial>
+  <visual>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="left_wheel_1">
+  <inertial>
+    <origin xyz="0.0 0.0 1.3877787807814457e-17" rpy="0 0 0"/>
+    <mass value="0.8217228284545803"/>
+    <inertia ixx="0.001327" iyy="0.002311" izz="0.001327" ixy="0.0" iyz="0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.0 -0.33 -0.075" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/left_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.0 -0.33 -0.075" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/left_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="right_wheel_1">
+  <inertial>
+    <origin xyz="-2.0586748800433873e-17 0.0 -2.7755575615628914e-17" rpy="0 0 0"/>
+    <mass value="0.8217228284545806"/>
+    <inertia ixx="0.001327" iyy="0.002311" izz="0.001327" ixy="0.0" iyz="0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.0 0.33 -0.075" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/right_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.0 0.33 -0.075" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/right_wheel_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="front_caster_1">
+  <inertial>
+    <origin xyz="0.0 0.0 -6.938893903907228e-18" rpy="0 0 0"/>
+    <mass value="0.16104851139852472"/>
+    <inertia ixx="6.8e-05" iyy="6.8e-05" izz="6.8e-05" ixy="0.0" iyz="0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.4 -0.0 -0.0325" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/front_caster_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.4 -0.0 -0.0325" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/front_caster_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="rear_caster_1">
+  <inertial>
+    <origin xyz="0.0 0.0 -6.938893903907228e-18" rpy="0 0 0"/>
+    <mass value="0.16104851139852472"/>
+    <inertia ixx="6.8e-05" iyy="6.8e-05" izz="6.8e-05" ixy="-0.0" iyz="0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="0.4 -0.0 -0.0325" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/rear_caster_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="0.4 -0.0 -0.0325" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/rear_caster_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="lidar_3d_link_1">
+  <inertial>
+    <origin xyz="1.516014468879157e-17 7.580072344395785e-18 1.1102230246251565e-16" rpy="0 0 0"/>
+    <mass value="4.709409808071288"/>
+    <inertia ixx="0.005157" iyy="0.005157" izz="0.006245" ixy="0.0" iyz="-0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.0 -0.0 -0.55" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/lidar_3d_link_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.0 -0.0 -0.55" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/lidar_3d_link_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="lidar_2d_link_1">
+  <inertial>
+    <origin xyz="-2.220446049250313e-16 0.0 -2.7755575615628914e-17" rpy="0 0 0"/>
+    <mass value="1.3317211258567137"/>
+    <inertia ixx="0.000699" iyy="0.000699" izz="0.000599" ixy="-0.0" iyz="0.0" ixz="-0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.53 -0.0 -0.18" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/lidar_2d_link_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.53 -0.0 -0.18" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/lidar_2d_link_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<link name="camera_link_1">
+  <inertial>
+    <origin xyz="1.9984014443252818e-15 0.0 -1.6653345369377348e-16" rpy="0 0 0"/>
+    <mass value="0.4415625000000855"/>
+    <inertia ixx="0.000321" iyy="4.6e-05" izz="0.000321" ixy="0.0" iyz="-0.0" ixz="0.0"/>
+  </inertial>
+  <visual>
+    <origin xyz="-0.53 -0.0 -0.3" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/camera_link_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+    <material name="silver"/>
+  </visual>
+  <collision>
+    <origin xyz="-0.53 -0.0 -0.3" rpy="0 0 0"/>
+    <geometry>
+      <mesh filename="file://$(find warehouse_amr_description)/meshes/camera_link_1.stl" scale="0.001 0.001 0.001"/>
+    </geometry>
+  </collision>
+</link>
+
+<joint name="left_wheel_joint" type="continuous">
+  <origin xyz="0.0 0.33 0.075" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="left_wheel_1"/>
+  <axis xyz="0.0 1.0 0.0"/>
+</joint>
+
+<joint name="right_wheel_joint" type="continuous">
+  <origin xyz="0.0 -0.33 0.075" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="right_wheel_1"/>
+  <axis xyz="0.0 1.0 0.0"/>
+</joint>
+
+<joint name="front_caster_joint" type="fixed">
+  <origin xyz="0.4 0.0 0.0325" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="front_caster_1"/>
+</joint>
+
+<joint name="rear_caster_joint" type="fixed">
+  <origin xyz="-0.4 0.0 0.0325" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="rear_caster_1"/>
+</joint>
+
+<joint name="lidar_3d_joint" type="fixed">
+  <origin xyz="0.0 0.0 0.55" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="lidar_3d_link_1"/>
+</joint>
+
+<joint name="lidar_2d_joint" type="fixed">
+  <origin xyz="0.53 0.0 0.18" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="lidar_2d_link_1"/>
+</joint>
+
+<joint name="camera_joint" type="fixed">
+  <origin xyz="0.53 0.0 0.3" rpy="0 0 0"/>
+  <parent link="base_link"/>
+  <child link="camera_link_1"/>
+</joint>
+
+</robot>

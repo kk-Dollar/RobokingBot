@@ -2,53 +2,61 @@
 <!--
   Warehouse AMR: differential drive, 1000 x 800 x 350 mm body, 150 mm drive wheels.
 
-  Layout (top view, x forward):
-    - Drive wheels at mid-length (x = 0), so the robot turns in place about its
-      centre: the swept circle is the smallest possible, which matters in aisles.
-    - One caster at the front and one at the rear keep it statically stable.
-    - Sensors: 2D LiDAR (safety) in the front bumper, depth camera on the front
-      face, 3D LiDAR (SLAM) on a mast so its downward beams clear the body.
+  Source: Fusion 360 model (cad/), exported with fusion2urdf (cad/fusion2urdf_export/)
+  and cleaned up here:
+    - base_footprint added on the ground (REP-105); base_link sits on the wheel axle
+    - fusion2urdf "_1" link suffixes removed
+    - visuals = CAD meshes; collisions = simple primitives (fast, stable contacts)
+    - body mass / inertia from CAD; sensor masses set to the real parts' datasheet values
+    - casters raised 2 mm so the drive wheels always carry the load
+    - camera pitch (15 deg down) added: fusion2urdf does not export joint rotations
+
+  The CAD meshes are in the CAD frame (origin on the ground under the robot
+  centre), so each visual is offset by minus its link's position in that frame.
 
   Args:
     ns          robot namespace ("" for a single robot, "robot1" ... for a fleet)
-    use_meshes  true: Fusion 360 STL visuals from meshes/, false: primitives
+    use_meshes  true: CAD meshes (default), false: primitive shapes only
 -->
 <robot name="warehouse_amr" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <xacro:arg name="ns" default=""/>
-  <xacro:arg name="use_meshes" default="false"/>
+  <xacro:arg name="use_meshes" default="true"/>
   <xacro:property name="ns" value="$(arg ns)"/>
   <!-- Gazebo topic prefix: "" or "/robot1" -->
   <xacro:property name="tp" value="${'/' + ns if ns else ''}"/>
   <xacro:property name="use_meshes" value="$(arg use_meshes)"/>
+  <xacro:property name="mesh_dir" value="package://amr_description/meshes"/>
 
-  <!-- ===== Dimensions (m, kg) ===== -->
+  <!-- ===== Dimensions (m, kg): same numbers as docs/mechanical_design.md ===== -->
   <xacro:property name="body_l" value="1.0"/>
   <xacro:property name="body_w" value="0.8"/>
   <xacro:property name="body_h" value="0.35"/>     <!-- ground to top deck -->
   <xacro:property name="clearance" value="0.04"/>  <!-- ground to body bottom -->
   <xacro:property name="wheel_r" value="0.075"/>
   <xacro:property name="wheel_w" value="0.05"/>
-  <xacro:property name="wheel_sep" value="0.66"/>  <!-- wheels sit in wheel wells -->
+  <xacro:property name="wheel_sep" value="0.66"/>
   <xacro:property name="caster_r" value="0.0325"/>
   <xacro:property name="caster_x" value="0.40"/>
-  <xacro:property name="body_mass" value="80.0"/>
+  <xacro:property name="caster_lift" value="0.002"/>
   <xacro:property name="wheel_mass" value="2.5"/>
 
-  <!-- base_link is on the wheel axle, so body heights are relative to it -->
+  <!-- base_link is on the wheel axle; body heights below are relative to it -->
   <xacro:property name="body_z" value="${clearance + (body_h - clearance) / 2 - wheel_r}"/>
 
+  <!-- CAD mesh visual. (x y z) = the link origin's position in the CAD frame. -->
+  <xacro:macro name="cad_visual" params="mesh x y z mat">
+    <visual>
+      <origin xyz="${-x} ${-y} ${-z}"/>
+      <geometry><mesh filename="${mesh_dir}/${mesh}.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+  </xacro:macro>
+
+  <!-- included after cad_visual / mesh_dir: xacro needs them defined first -->
   <xacro:include filename="materials.xacro"/>
   <xacro:include filename="sensors.xacro"/>
   <xacro:include filename="gazebo.xacro"/>
-
-  <xacro:macro name="box_inertia" params="m x y z">
-    <inertial>
-      <mass value="${m}"/>
-      <inertia ixx="${m * (y*y + z*z) / 12}" ixy="0" ixz="0"
-               iyy="${m * (x*x + z*z) / 12}" iyz="0" izz="${m * (x*x + y*y) / 12}"/>
-    </inertial>
-  </xacro:macro>
 
   <!-- ===== Base ===== -->
   <link name="base_footprint"/>
@@ -60,84 +68,83 @@
   </joint>
 
   <link name="base_link">
-    <visual>
-      <xacro:if value="${use_meshes}">
-        <origin xyz="0 0 ${-wheel_r}"/>
-        <geometry><mesh filename="package://amr_description/meshes/chassis.stl" scale="0.001 0.001 0.001"/></geometry>
-      </xacro:if>
-      <xacro:unless value="${use_meshes}">
+    <xacro:if value="${use_meshes}">
+      <xacro:cad_visual mesh="base_link" x="0" y="0" z="${wheel_r}" mat="amr_orange"/>
+    </xacro:if>
+    <xacro:unless value="${use_meshes}">
+      <visual>
         <origin xyz="0 0 ${body_z}"/>
         <geometry><box size="${body_l} ${body_w} ${body_h - clearance}"/></geometry>
-      </xacro:unless>
-      <material name="amr_orange"/>
-    </visual>
-    <!-- Collision is always the simple box: fast and exact for the footprint -->
+        <material name="amr_orange"/>
+      </visual>
+    </xacro:unless>
+    <!-- Collision: the body box. Simple and exact for the footprint. -->
     <collision>
       <origin xyz="0 0 ${body_z}"/>
       <geometry><box size="${body_l} ${body_w} ${body_h - clearance}"/></geometry>
     </collision>
-    <xacro:box_inertia m="${body_mass}" x="${body_l}" y="${body_w}" z="${body_h - clearance}"/>
+    <!-- Mass and inertia from the Fusion 360 model (hollow aluminium shell + internals) -->
+    <inertial>
+      <origin xyz="0.006525 0 ${0.209338 - wheel_r}"/>
+      <mass value="62.796"/>
+      <inertia ixx="5.534253" ixy="0" ixz="0.001524" iyy="8.101477" iyz="0" izz="11.239551"/>
+    </inertial>
   </link>
-
-  <!-- Black bumper strips front and rear (visual only, primitives mode) -->
-  <xacro:unless value="${use_meshes}">
-    <xacro:macro name="bumper" params="name x">
-      <joint name="${name}_joint" type="fixed">
-        <parent link="base_link"/>
-        <child link="${name}"/>
-        <origin xyz="${x} 0 ${clearance + 0.03 - wheel_r}"/>
-      </joint>
-      <link name="${name}">
-        <visual>
-          <geometry><box size="0.02 ${body_w} 0.06"/></geometry>
-          <material name="amr_black"/>
-        </visual>
-      </link>
-    </xacro:macro>
-    <xacro:bumper name="front_bumper" x="${body_l / 2 + 0.005}"/>
-    <xacro:bumper name="rear_bumper" x="${-body_l / 2 - 0.005}"/>
-  </xacro:unless>
 
   <!-- ===== Drive wheels ===== -->
   <xacro:macro name="wheel" params="side y">
     <joint name="${side}_wheel_joint" type="continuous">
       <parent link="base_link"/>
       <child link="${side}_wheel"/>
-      <origin xyz="0 ${y} 0" rpy="${-pi / 2} 0 0"/>
-      <axis xyz="0 0 1"/>
+      <origin xyz="0 ${y} 0"/>
+      <axis xyz="0 1 0"/>
     </joint>
     <link name="${side}_wheel">
-      <visual>
-        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
-        <material name="amr_black"/>
-      </visual>
+      <xacro:if value="${use_meshes}">
+        <xacro:cad_visual mesh="${side}_wheel" x="0" y="${y}" z="${wheel_r}" mat="amr_black"/>
+      </xacro:if>
+      <xacro:unless value="${use_meshes}">
+        <visual>
+          <origin rpy="${pi / 2} 0 0"/>
+          <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+          <material name="amr_black"/>
+        </visual>
+      </xacro:unless>
       <collision>
+        <origin rpy="${pi / 2} 0 0"/>
         <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
       </collision>
       <inertial>
         <mass value="${wheel_mass}"/>
         <inertia ixx="${wheel_mass * (3 * wheel_r * wheel_r + wheel_w * wheel_w) / 12}" ixy="0" ixz="0"
-                 iyy="${wheel_mass * (3 * wheel_r * wheel_r + wheel_w * wheel_w) / 12}" iyz="0"
-                 izz="${wheel_mass * wheel_r * wheel_r / 2}"/>
+                 iyy="${wheel_mass * wheel_r * wheel_r / 2}" iyz="0"
+                 izz="${wheel_mass * (3 * wheel_r * wheel_r + wheel_w * wheel_w) / 12}"/>
       </inertial>
     </link>
   </xacro:macro>
   <xacro:wheel side="left" y="${wheel_sep / 2}"/>
   <xacro:wheel side="right" y="${-wheel_sep / 2}"/>
 
-  <!-- ===== Casters (frictionless spheres, 2 mm above the ground so the drive
-       wheels always carry the weight and never lose traction) ===== -->
+  <!-- ===== Casters: frictionless spheres, raised 2 mm (the CAD has them touching
+       the ground; four rigid contacts would let a drive wheel lift and slip) ===== -->
   <xacro:macro name="caster" params="name x">
+    <xacro:property name="cz" value="${caster_r + caster_lift}"/>
     <joint name="${name}_joint" type="fixed">
       <parent link="base_link"/>
       <child link="${name}"/>
-      <origin xyz="${x} 0 ${caster_r - wheel_r + 0.002}"/>
+      <origin xyz="${x} 0 ${cz - wheel_r}"/>
     </joint>
     <link name="${name}">
-      <visual>
-        <geometry><sphere radius="${caster_r}"/></geometry>
-        <material name="amr_grey"/>
-      </visual>
+      <xacro:if value="${use_meshes}">
+        <!-- offset by the CAD position (z = caster_r), so the mesh rises with the frame -->
+        <xacro:cad_visual mesh="${name}" x="${x}" y="0" z="${caster_r}" mat="amr_grey"/>
+      </xacro:if>
+      <xacro:unless value="${use_meshes}">
+        <visual>
+          <geometry><sphere radius="${caster_r}"/></geometry>
+          <material name="amr_grey"/>
+        </visual>
+      </xacro:unless>
       <collision>
         <geometry><sphere radius="${caster_r}"/></geometry>
       </collision>
