@@ -11,7 +11,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -24,12 +24,13 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('headless', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true'),
-        IncludeLaunchDescription(
+        # rviz:=false for the sim, so it doesn't open a second RViz. The GroupAction
+        # scopes it: without the group, an include's launch_arguments overwrite the
+        # caller's own 'rviz' too, and no RViz opens at all.
+        GroupAction([IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(bringup, 'launch', 'sim.launch.py')),
-            # rviz:=false here: launch arguments are inherited by included files, so
-            # without it sim.launch.py would open a second RViz.
             launch_arguments={'headless': LaunchConfiguration('headless'),
-                              'rviz': 'false'}.items()),
+                              'rviz': 'false'}.items())]),
         Node(package='slam_toolbox', executable='async_slam_toolbox_node', name='slam_toolbox',
              output='screen',
              parameters=[os.path.join(bringup, 'config', 'slam_toolbox.yaml'),
