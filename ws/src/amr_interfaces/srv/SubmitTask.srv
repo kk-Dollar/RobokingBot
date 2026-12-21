@@ -1,0 +1,8 @@
+# Ask the FMS to move a load. Stations are zone-graph node ids (PK1..3, DP1..3).
+string pickup
+string dropoff
+uint8 priority
+---
+bool accepted
+string task_id
+string message

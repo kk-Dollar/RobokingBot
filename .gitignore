@@ -11,3 +11,6 @@ assignment/
 
 # editor
 .vscode/
+
+# python test cache
+.pytest_cache/
