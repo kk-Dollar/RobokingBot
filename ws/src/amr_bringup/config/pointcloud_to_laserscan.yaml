@@ -1,0 +1,18 @@
+# 3D LiDAR -> 360 deg LaserScan for slam_toolbox and AMCL.
+# Keeps points between min_height and max_height (in the LiDAR frame, which is
+# level and 0.55 m above the ground, so -0.25..1.45 = 0.3..2.0 m above the floor)
+# and publishes the nearest one per angle bin. Floor and ceiling are ignored;
+# racks are seen over their full height.
+pointcloud_to_laserscan:
+  ros__parameters:
+    target_frame: ""            # empty = stay in the LiDAR frame (no TF lookup needed)
+    transform_tolerance: 0.01
+    min_height: -0.25
+    max_height: 1.45
+    angle_min: -3.14159
+    angle_max: 3.14159
+    angle_increment: 0.00698    # 0.4 deg = the LiDAR's horizontal resolution (900 per turn)
+    scan_time: 0.1
+    range_min: 0.3
+    range_max: 30.0
+    use_inf: true

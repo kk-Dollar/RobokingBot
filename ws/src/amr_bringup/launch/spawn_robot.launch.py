@@ -3,7 +3,8 @@
     ros2 launch amr_bringup spawn_robot.launch.py ns:=robot1 x:=-12.5 y:=-8.3 yaw:=0
 
 Per robot (all inside namespace `ns`, "" = no namespace):
-  robot_state_publisher, Gazebo entity, ROS<->Gazebo bridge, EKF, cloud_to_scan.
+  robot_state_publisher, Gazebo entity, ROS<->Gazebo bridge, EKF,
+  pointcloud_to_laserscan (3D LiDAR -> 360 deg scan_3d for SLAM / AMCL).
 Each robot has its own TF tree on <ns>/tf, so frame names stay plain
 (map, odom, base_footprint) and Nav2 / SLAM configs are shared by every robot.
 """
@@ -40,7 +41,8 @@ def spawn(context):
     xacro_file = os.path.join(get_package_share_directory('amr_description'),
                               'urdf', 'amr.urdf.xacro')
     urdf = xacro.process_file(xacro_file, mappings={'ns': ns, 'use_meshes': use_meshes}).toxml()
-    ekf = os.path.join(get_package_share_directory('amr_bringup'), 'config', 'ekf.yaml')
+    cfg = os.path.join(get_package_share_directory('amr_bringup'), 'config')
+    ekf = os.path.join(cfg, 'ekf.yaml')
     lc = context.launch_configurations
 
     return [GroupAction([
@@ -55,7 +57,10 @@ def spawn(context):
              arguments=bridge_args(ns)),
         Node(package='robot_localization', executable='ekf_node', name='ekf_filter_node',
              parameters=[ekf], remappings=TF_REMAPS + [('odometry/filtered', 'odom')]),
-        Node(package='amr_bringup', executable='cloud_to_scan.py', name='cloud_to_scan'),
+        Node(package='pointcloud_to_laserscan', executable='pointcloud_to_laserscan_node',
+             name='pointcloud_to_laserscan',
+             parameters=[os.path.join(cfg, 'pointcloud_to_laserscan.yaml')],
+             remappings=[('cloud_in', 'lidar3d/points'), ('scan', 'scan_3d')]),
     ])]
 
 
@@ -65,7 +70,7 @@ def generate_launch_description():
         DeclareLaunchArgument('x', default_value='-12.5'),
         DeclareLaunchArgument('y', default_value='-8.3'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
-        DeclareLaunchArgument('use_meshes', default_value='false',
-                              description='true once the Fusion 360 STLs are in meshes/'),
+        DeclareLaunchArgument('use_meshes', default_value='true',
+                              description='true: Fusion 360 CAD meshes, false: primitive shapes'),
         OpaqueFunction(function=spawn),
     ])
