@@ -37,8 +37,9 @@ The turning centre is the body centre, so the swept circle is the minimum possib
 - **Wheel wells:** cut-outs about Ø180 × 70 wide, centred on X = 0, Y = ±330, Z = 75.
 - **Front and rear bumpers:** rubber strips 20 thick × 60 high, Z = 40 → 100, across the full width,
   on the front and rear faces.
-- **2D LiDAR pocket:** a notch in the front face, centred at Y = 0, Z = 180. It must leave a clear
-  **180° horizontal view** forward.
+- **2D LiDAR mount:** a shelf on the front face (X 500 → 570, top at Z = 150). The scanner sits on
+  it, ahead of the body, so it has a clear **180° horizontal view** forward.
+- **Camera bracket:** a 60 × 20 × 25 block on the front face, centred at Z = 275.
 - **Top deck:** flat load surface at Z = 350. Add **2 e-stop buttons** (Ø40, rear corners) and a
   **status LED strip** around the top edge. These are visual only.
 
