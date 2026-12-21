@@ -1,0 +1,178 @@
+<?xml version="1.0"?>
+<!--
+  Sensor suite. Heights below are above the ground; the joints subtract wheel_r
+  because they are attached to base_link (on the axle).
+
+  | Sensor            | Pose (x, z above ground)       | Job                                      |
+  | 2D LiDAR          | front bumper, 0.53 / 0.18 m    | safety: collision monitor + costmap      |
+  | 3D LiDAR (16 ch)  | mast, centre,  0.00 / 0.55 m   | SLAM + localization + tall obstacles     |
+  | Depth camera      | front face,   0.53 / 0.30 m, 15 deg down | low / overhanging obstacles  |
+  | IMU               | base centre                    | EKF yaw rate                             |
+
+  3D LiDAR height: its lowest beam (-15 deg) must clear the body corners
+  (0.64 m from the centre): drop = 0.64 * tan(15 deg) = 0.17 m, body top 0.35 m,
+  so the sensor sits at >= 0.52 m. 0.55 m leaves a margin.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="lidar2d_x" value="0.53"/>
+  <xacro:property name="lidar2d_z" value="0.18"/>
+  <xacro:property name="lidar3d_z" value="0.55"/>
+  <xacro:property name="cam_x" value="0.53"/>
+  <xacro:property name="cam_z" value="0.30"/>
+  <xacro:property name="cam_pitch" value="${15 * pi / 180}"/>
+
+  <xacro:macro name="sensor_link" params="name parent xyz rpy *geom mat">
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${name}">
+      <visual>
+        <xacro:insert_block name="geom"/>
+        <material name="${mat}"/>
+      </visual>
+      <inertial>
+        <mass value="0.3"/>
+        <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0003" iyz="0" izz="0.0003"/>
+      </inertial>
+    </link>
+  </xacro:macro>
+
+  <!-- ===== Mast for the 3D LiDAR ===== -->
+  <joint name="mast_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="mast_link"/>
+    <origin xyz="0 0 ${(body_h + lidar3d_z - 0.04) / 2 - wheel_r}"/>
+  </joint>
+  <link name="mast_link">
+    <visual>
+      <geometry><cylinder radius="0.03" length="${lidar3d_z - 0.04 - body_h}"/></geometry>
+      <material name="amr_grey"/>
+    </visual>
+  </link>
+
+  <xacro:sensor_link name="lidar_3d_link" parent="base_link"
+                     xyz="0 0 ${lidar3d_z - wheel_r}" rpy="0 0 0" mat="amr_black">
+    <geometry><cylinder radius="0.052" length="0.072"/></geometry>
+  </xacro:sensor_link>
+
+  <xacro:sensor_link name="lidar_2d_link" parent="base_link"
+                     xyz="${lidar2d_x} 0 ${lidar2d_z - wheel_r}" rpy="0 0 0" mat="amr_yellow">
+    <geometry><cylinder radius="0.03" length="0.06"/></geometry>
+  </xacro:sensor_link>
+
+  <xacro:sensor_link name="camera_link" parent="base_link"
+                     xyz="${cam_x} 0 ${cam_z - wheel_r}" rpy="0 ${cam_pitch} 0" mat="amr_grey">
+    <geometry><box size="0.025 0.09 0.025"/></geometry>
+  </xacro:sensor_link>
+
+  <!-- Optical frame (z forward, x right) for anyone who needs the REP-103 camera convention -->
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+  </joint>
+  <link name="camera_optical_link"/>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0.05"/>
+  </joint>
+  <link name="imu_link"/>
+
+  <!-- ===== Gazebo sensors ===== -->
+
+  <!-- 2D safety LiDAR: 180 deg forward (the body blocks the rear), 20 Hz -->
+  <gazebo reference="lidar_2d_link">
+    <sensor name="lidar_2d" type="gpu_lidar">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>20</update_rate>
+      <topic>${tp}/scan</topic>
+      <gz_frame_id>lidar_2d_link</gz_frame_id>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>361</samples>
+            <resolution>1</resolution>
+            <min_angle>${-pi / 2}</min_angle>
+            <max_angle>${pi / 2}</max_angle>
+          </horizontal>
+        </scan>
+        <range><min>0.05</min><max>20.0</max><resolution>0.01</resolution></range>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- 3D LiDAR: 16 channels, +-15 deg, 360 deg, 10 Hz (VLP-16-like) -->
+  <gazebo reference="lidar_3d_link">
+    <sensor name="lidar_3d" type="gpu_lidar">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>10</update_rate>
+      <topic>${tp}/lidar3d</topic>
+      <gz_frame_id>lidar_3d_link</gz_frame_id>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>900</samples>
+            <resolution>1</resolution>
+            <min_angle>${-pi}</min_angle>
+            <max_angle>${pi}</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>16</samples>
+            <resolution>1</resolution>
+            <min_angle>${-15 * pi / 180}</min_angle>
+            <max_angle>${15 * pi / 180}</max_angle>
+          </vertical>
+        </scan>
+        <range><min>0.3</min><max>30.0</max><resolution>0.01</resolution></range>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- Depth camera: 87 deg HFOV (RealSense D435-like), low resolution to keep the bridge light -->
+  <gazebo reference="camera_link">
+    <sensor name="depth_camera" type="rgbd_camera">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>10</update_rate>
+      <topic>${tp}/camera</topic>
+      <gz_frame_id>camera_link</gz_frame_id>
+      <camera>
+        <horizontal_fov>1.518</horizontal_fov>
+        <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+        <clip><near>0.15</near><far>6.0</far></clip>
+        <depth_camera><clip><near>0.15</near><far>6.0</far></clip></depth_camera>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <topic>${tp}/imu</topic>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.0005</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.0005</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.0005</stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+
+</robot>

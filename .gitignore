@@ -1,0 +1,13 @@
+# colcon
+ws/build/
+ws/install/
+ws/log/
+__pycache__/
+*.pyc
+
+# private: interview prep notes and interview material
+docs/INTERVIEW_NOTES.md
+assignment/
+
+# editor
+.vscode/
