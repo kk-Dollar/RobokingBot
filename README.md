@@ -159,6 +159,10 @@ ros2 run nav2_map_server map_saver_cli -f src/amr_bringup/maps/warehouse
 cd src/amr_fms && python3 -m pytest test/ -v
 ```
 
+Troubleshooting: if goals are rejected, check `ros2 launch` output for "Managed nodes are active" twice
+(localization and navigation). Rarely, Nav2 lifecycle start-up times out under load; restart the launch.
+The FMS handles it safely: a rejected goal makes the robot wait and retry, without blocking lanes.
+
 Requirements: Ubuntu 22.04, ROS 2 Humble, Gazebo Fortress, `ros-humble-navigation2`, `ros-humble-slam-toolbox`,
 `ros-humble-robot-localization`, `ros-humble-ros-gz`, `ros-humble-pointcloud-to-laserscan`, `python3-scipy`.
 

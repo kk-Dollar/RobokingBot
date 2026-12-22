@@ -37,6 +37,9 @@ from .traffic_manager import TrafficManager
 from .zone_graph import ZoneGraph
 
 
+NAV2_NOT_READY = ('goal rejected by Nav2', 'Nav2 action server not available')
+
+
 class Runtime:
     """What the FMS tracks per robot besides the agent itself."""
 
@@ -213,6 +216,12 @@ class FmsNode(Node):
         r = self.robots[name]
         t = self.tasks.get(r.agent.task_id) if r.agent.task_id else None
         if t is None or not t.active:
+            return
+        if not ok and info in NAV2_NOT_READY:
+            # Nav2 not (yet) active: not the lane's fault. Don't count an attempt or block
+            # anything, just retry from the dispatch loop.
+            r.agent.state = WAITING
+            t.info = f'{name}: {info}, retrying'
             return
         if ok:
             done = r.plan[:r.leg_end + 1]
