@@ -132,10 +132,34 @@ Nav2 fails (blocked aisle, no progress, …)
 - End to end in simulation: tasks submitted through the service are delivered (pickup → loading → drop-off
   → unloading → DONE), and an unknown station is rejected.
 
-### Multi-robot (bonus): status
-- The FMS is written for N robots: namespaced Nav2 launch, per-robot agents, reservations, and deadlock
-  detection and resolution, all unit-tested.
-- A 3-robot simulation run is **not demonstrated yet**.
+### Multi-robot (bonus): 3 AMRs
+
+`ros2 launch amr_bringup multi_robot.launch.py` starts 3 robots (namespaces `robot1..3`, parked at PARK1..3),
+each with its own sensors, EKF, AMCL and Nav2 stack, sharing one map. The FMS (`config:=fms_multi.yaml`)
+coordinates them:
+
+- **Task allocation:** Hungarian assignment over the free robots; every robot that finishes takes the next queued task.
+- **Traffic management:** zone reservations with a **4-node horizon** that is extended while the robot moves.
+  A robot only stops if the next zone is held by another robot, and capacity-1 zones (the narrow aisle,
+  intersections, stations) are never shared.
+- **Deadlock detection and recovery:** a cycle in the wait-for graph. The lowest-priority robot re-routes or,
+  when there is no other route (e.g. a robot waiting at an intersection for a station whose occupant wants to
+  leave through that intersection), **side-steps** to a free neighbouring intersection and re-plans.
+- **Collision avoidance:** the robots see each other with their LiDARs (costmaps + collision monitor) underneath
+  the traffic rules.
+- **Idle robots return to their parking bay**, so they don't block stations.
+
+**Measured (6 tasks, 3 robots, real-time factor about 0.97):**
+- **6/6 delivered**; all robots back at parking afterwards.
+- One deadlock (robot2 ↔ robot3, at PK2 / W_A2): detected, then robot2 side-stepped W_A2 → W_A1 and both completed.
+- **Closest approach** between any two robot centres over the whole run: **2.78 m** (bodies are 1.0 × 0.8 m).
+- Gazebo at 0.996 × real time, all 6 Nav2 lifecycle managers active.
+
+**Startup notes:**
+- Nav2 stacks start staggered after their robots publish odometry.
+- CycloneDDS with a loopback config (`amr_bringup/config/multi_robot_env.sh`) is used, because FastDDS timed out
+  lifecycle service replies with 3 Nav2 stacks on one machine.
+- Source that file in every terminal of a 3-robot session.
 
 ## 4. Run it
 
@@ -154,6 +178,12 @@ ros2 topic echo /fms/fleet_state                     # RViz: add MarkerArray /fm
 ros2 launch amr_bringup mapping.launch.py
 ros2 run teleop_twist_keyboard teleop_twist_keyboard
 ros2 run nav2_map_server map_saver_cli -f src/amr_bringup/maps/warehouse
+
+# 3 robots (source the env file in EVERY terminal first)
+source src/amr_bringup/config/multi_robot_env.sh
+ros2 launch amr_bringup multi_robot.launch.py           # wait ~100 s: 6x "Managed nodes are active"
+ros2 launch amr_fms fms.launch.py config:=fms_multi.yaml
+ros2 run amr_fms submit_tasks PK1:DP1 PK2:DP2 PK3:DP3 PK2:DP1 PK1:DP3 PK3:DP2
 
 # Unit tests
 cd src/amr_fms && python3 -m pytest test/ -v
