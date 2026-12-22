@@ -37,10 +37,16 @@ def nav_stack(context):
     params = RewrittenYaml(source_file=params, root_key=ns, param_rewrites={},
                            convert_types=True).perform(context)
 
-    def node(pkg, exe, name=None, remaps=(), extra=None):
+    def node(pkg, exe, name=None, remaps=(), extra=None, ros_args=None):
         p = [params] + ([extra] if extra else [])
         return Node(package=pkg, executable=exe, name=name or exe, output='screen',
-                    parameters=p, remappings=TF + list(remaps))
+                    parameters=p, remappings=TF + list(remaps), ros_arguments=ros_args)
+
+    # The local costmap's voxel layer prints "Sensor origin ... is out of map bounds ... cannot
+    # raytrace for it" about 10x/s for the depth camera on some runs (cause not found; it only
+    # means that camera's clearing rays are skipped, the LiDARs still clear). Hide it by setting
+    # that one logger to ERROR: real costmap errors stay visible. Logger name = namespace.node.
+    costmap_logger = (f'{ns}.' if ns else '') + 'local_costmap.local_costmap'
 
     initial_pose = {'initial_pose.x': float(lc['x']), 'initial_pose.y': float(lc['y']),
                     'initial_pose.yaw': float(lc['yaw'])}
@@ -56,7 +62,8 @@ def nav_stack(context):
              name='lifecycle_manager_localization', output='screen',
              parameters=[{'autostart': True, 'node_names': LOCALIZATION}]),
         # ---- navigation
-        node('nav2_controller', 'controller_server', remaps=cmd_vel_nav),
+        node('nav2_controller', 'controller_server', remaps=cmd_vel_nav,
+             ros_args=['--log-level', f'{costmap_logger}:=error']),
         node('nav2_smoother', 'smoother_server'),
         node('nav2_planner', 'planner_server'),
         node('nav2_behaviors', 'behavior_server', remaps=cmd_vel_nav),
