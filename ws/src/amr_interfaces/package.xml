@@ -3,7 +3,7 @@
   <name>amr_interfaces</name>
   <version>0.1.0</version>
   <description>Messages and services between the FMS backend and its clients</description>
-  <maintainer email="krishna@example.com">Krishna Pandit</maintainer>
+  <maintainer email="krishna.pandit.career@gmail.com">Krishna Pandit</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>

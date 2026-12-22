@@ -3,7 +3,7 @@
   <name>amr_gazebo</name>
   <version>0.1.0</version>
   <description>Warehouse simulation world and zone map</description>
-  <maintainer email="krishna@example.com">Krishna Pandit</maintainer>
+  <maintainer email="krishna.pandit.career@gmail.com">Krishna Pandit</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <exec_depend>xacro</exec_depend>

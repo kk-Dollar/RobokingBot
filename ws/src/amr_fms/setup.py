@@ -17,7 +17,7 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Krishna Pandit',
-    maintainer_email='krishna@example.com',
+    maintainer_email='krishna.pandit.career@gmail.com',
     description='Lightweight fleet management system for the warehouse AMRs',
     license='Apache-2.0',
     tests_require=['pytest'],

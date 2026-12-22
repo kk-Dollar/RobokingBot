@@ -3,7 +3,7 @@
   <name>amr_fms</name>
   <version>0.1.0</version>
   <description>Lightweight fleet management system (FMS): tasks, allocation, zone-graph routing, traffic</description>
-  <maintainer email="krishna@example.com">Krishna Pandit</maintainer>
+  <maintainer email="krishna.pandit.career@gmail.com">Krishna Pandit</maintainer>
   <license>Apache-2.0</license>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>amr_interfaces</exec_depend>
