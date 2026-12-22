@@ -18,12 +18,12 @@ takes transport jobs from a lightweight **Fleet Management System (FMS)**.
 ## Demo videos
 
 Screen recordings of the real simulation (Gazebo, RViz and the FMS terminal side by side). **Click a picture to
-play it.** Nothing was cut: the quiet parts are sped up and labelled (`8x`, `6x`, ...), and the moments that
+open the video** (it plays in the browser; if yours downloads it instead, the files are in [`demo/`](demo/)). Nothing was cut: the quiet parts are sped up and labelled (`8x`, `6x`, ...), and the moments that
 matter play in real time (`real time (1x)`).
 
 | Single robot (1:51) | 3 robots (1:59) |
 |---|---|
-| [![Single robot demo](demo/single_robot_preview.jpg)](demo/demo_single_robot.mp4) | [![3 robot demo](demo/3_robots_preview.jpg)](demo/demo_3_robots.mp4) |
+| [![Single robot demo](demo/single_robot_preview.jpg)](demo/demo_single_robot.mp4?raw=true) | [![3 robot demo](demo/3_robots_preview.jpg)](demo/demo_3_robots.mp4?raw=true) |
 
 **Single robot**: tasks `PK1:DP3` and `PK3:DP1`; an obstacle is dropped into the aisle during the second task.
 
