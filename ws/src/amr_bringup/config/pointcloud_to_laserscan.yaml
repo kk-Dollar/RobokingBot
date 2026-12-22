@@ -9,9 +9,16 @@ pointcloud_to_laserscan:
     transform_tolerance: 0.01
     min_height: -0.25
     max_height: 1.45
-    angle_min: -3.14159
-    angle_max: 3.14159
-    angle_increment: 0.00698    # 0.4 deg = the LiDAR's horizontal resolution (900 per turn)
+    # One bin per LiDAR column, centred on it. The node puts a point in bin
+    # floor((angle - angle_min) / increment) and reports it at the bin's start
+    # angle, so the bins must start exactly at the ray angles, else every point
+    # is reported up to one bin clockwise (measured: -0.3 deg scan rotation,
+    # which SLAM built into the map).
+    #   increment = LiDAR column spacing = 2*pi / (900 - 1)  (gz includes both -pi and +pi)
+    #   angle_min = -pi - 1e-4 so float rounding can't drop a ray into the bin below
+    angle_min: -3.1416927
+    angle_max: 3.1415927
+    angle_increment: 0.006988864
     scan_time: 0.1
     range_min: 0.3
     range_max: 30.0
