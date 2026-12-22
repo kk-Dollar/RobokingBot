@@ -11,7 +11,7 @@ metric path inside each leg, so no path is predefined.
 Pure Python (no ROS), so it can be unit-tested directly:
     cd ws/src/amr_fms && python3 -m pytest test/test_zone_graph.py -v
 """
-import heapq  # noqa: F401  (used by your A* implementation)
+import heapq
 import math
 from dataclasses import dataclass, field
 
@@ -109,26 +109,44 @@ class ZoneGraph:
         Returns None if the goal cannot be reached (e.g. every route blocked).
         Raises KeyError if start or goal is not a node.
 
-        YOUR TURN: implement A* here (~25 lines). Step by step:
-
-          1. Check start and goal exist:   self.nodes[start], self.nodes[goal]
-          2. g_cost = {start: 0.0}         real distance from start to each node
-             came_from = {}                to rebuild the path at the end
-          3. open_heap = [(f, start)]      priority queue ordered by f = g + h
-             h(n) = self.distance(n, goal) straight line: never overestimates,
-                                           so A* stays optimal ("admissible")
-          4. Loop while open_heap is not empty:
-               f, current = heapq.heappop(open_heap)
-               if current == goal: rebuild the path by walking came_from
-                                   back to start, reverse it, return (path, g_cost[goal])
-               for nb in self.neighbours[current]:
-                   skip it if not self.is_open(current, nb)
-                   new_g = g_cost[current] + self.edge(current, nb).length
-                   if nb not in g_cost or new_g < g_cost[nb]:
-                       remember it (g_cost, came_from) and push (new_g + h(nb), nb)
-          5. Heap empty and goal never reached: return None
-
-        Tests that check your implementation: test/test_zone_graph.py
+        A*: always expand the node with the smallest f = g + h, where
+          g = real distance travelled from start (sum of lane lengths)
+          h = straight-line distance to the goal. It never overestimates the
+              real remaining distance ("admissible"), so the result is optimal.
+        After the call, self.last_expanded lists the nodes expanded, in order
+        (handy to show how few nodes A* needs compared with Dijkstra).
         """
-        raise NotImplementedError('A* is yours to write - see the steps above')
+        def h(n: str) -> float:
+            return self.distance(n, goal)
 
+        self.nodes[start], self.nodes[goal]          # KeyError for unknown nodes
+
+        g_cost = {start: 0.0}                        # best known distance start -> node
+        came_from: dict[str, str] = {}               # node -> previous node on that best route
+        open_heap = [(h(start), start)]              # (f, node), smallest f popped first
+        closed: set[str] = set()                     # nodes already expanded
+        self.last_expanded = []
+
+        while open_heap:
+            _, current = heapq.heappop(open_heap)
+            if current in closed:                    # stale heap entry (a better one was handled)
+                continue
+            closed.add(current)
+            self.last_expanded.append(current)
+
+            if current == goal:                      # goal POPPED -> its g is final and optimal
+                path = [goal]
+                while path[-1] != start:             # walk the "came_from" links back to start
+                    path.append(came_from[path[-1]])
+                return path[::-1], g_cost[goal]
+
+            for nb in self.neighbours[current]:
+                if nb in closed or not self.is_open(current, nb):
+                    continue                         # done already, or lane blocked
+                new_g = g_cost[current] + self.edge(current, nb).length
+                if new_g < g_cost.get(nb, math.inf):  # found a shorter route to nb
+                    g_cost[nb] = new_g
+                    came_from[nb] = current
+                    heapq.heappush(open_heap, (new_g + h(nb), nb))
+
+        return None                                  # heap empty: goal unreachable
