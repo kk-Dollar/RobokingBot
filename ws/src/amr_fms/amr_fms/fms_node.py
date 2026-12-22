@@ -25,6 +25,7 @@ from ament_index_python.packages import get_package_share_directory
 from amr_interfaces.msg import FleetState, RobotState, Task as TaskMsg
 from amr_interfaces.srv import CancelTask, SubmitTask
 from geometry_msgs.msg import Point, Pose2D
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import ColorRGBA
 from visualization_msgs.msg import Marker, MarkerArray
@@ -200,7 +201,7 @@ class FmsNode(Node):
         r.leg_end = last_node
         r.agent.state = BUSY
         yaw = r.target_yaw if last_node == len(r.plan) - 1 else None
-        r.agent.drive(r.plan[1:last_node + 1], yaw)
+        r.agent.drive(r.plan[1:last_node + 1], yaw, from_node=r.plan[0])
 
     def on_progress(self, name, passed):
         """Release the zones behind the robot as it passes via-points."""
@@ -271,6 +272,9 @@ class FmsNode(Node):
         x, y, _ = r.agent.pose
         pts = [self.graph.nodes[n] for n in r.plan]
         i = min(range(len(pts)), key=lambda k: math.hypot(pts[k].x - x, pts[k].y - y))
+        for k in range(i, len(r.plan) - 1):            # first real lane ahead (skip station links)
+            if self.graph.edge(r.plan[k], r.plan[k + 1]).type != 'station_link':
+                return r.plan[k], r.plan[k + 1]
         return (r.plan[i], r.plan[i + 1]) if i + 1 < len(r.plan) else (r.plan[i - 1], r.plan[i])
 
     def release_robot(self, r, why, recover=False):
@@ -361,7 +365,7 @@ def main():
     node = FmsNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

@@ -18,6 +18,8 @@ IDLE, BUSY, WAITING, RECOVERING = 'IDLE', 'BUSY', 'WAITING', 'RECOVERING'
 
 
 class RobotAgent:
+    MID_LANE_M = 6.0            # lanes longer than this get a mid-lane via-point
+
     def __init__(self, node, name, ns, graph, start_node, on_result, on_progress=None):
         self.node, self.name, self.graph = node, name, graph
         self.on_result, self.on_progress = on_result, on_progress
@@ -29,6 +31,7 @@ class RobotAgent:
         self.state = IDLE
         self.task_id = ''
         self.leg_nodes: list[str] = []
+        self._is_node: list[bool] = []
         self._goal = None
         self._seq = 0                # ignores results of goals we already replaced/cancelled
 
@@ -45,8 +48,8 @@ class RobotAgent:
         return self._goal is not None
 
     # ------------------------------------------------------------ driving
-    def drive(self, nodes: list[str], final_yaw: float | None) -> None:
-        """Drive through nodes (the robot's current node NOT included)."""
+    def drive(self, nodes: list[str], final_yaw: float | None, from_node: str | None = None) -> None:
+        """Drive through nodes (the robot's current node from_node NOT included)."""
         self._seq += 1
         seq = self._seq
         self.leg_nodes = list(nodes)
@@ -56,18 +59,31 @@ class RobotAgent:
         if not self.client.server_is_ready():
             self.on_result(self.name, False, 'Nav2 action server not available')
             return
-        goal = NavigateThroughPoses.Goal()
+        # Waypoints: every route node, plus the MIDDLE of every long lane. Node via-points
+        # alone let Nav2 detour through a parallel aisle between two intersections; the
+        # mid-lane point pins the robot to the aisle the FMS reserved (and if that aisle
+        # is blocked, Nav2 fails there and the FMS re-routes around it).
+        pts = []                                        # (x, y, yaw, is_node)
+        prev = self.graph.nodes[from_node or self.nearest_node()]
         for i, nid in enumerate(nodes):
             n = self.graph.nodes[nid]
+            if prev is not None and math.hypot(n.x - prev.x, n.y - prev.y) > self.MID_LANE_M:
+                pts.append(((prev.x + n.x) / 2, (prev.y + n.y) / 2,
+                            math.atan2(n.y - prev.y, n.x - prev.x), False))
             if i + 1 < len(nodes):                      # via-point: face the next node
                 nx = self.graph.nodes[nodes[i + 1]]
                 yaw = math.atan2(nx.y - n.y, nx.x - n.x)
             else:
                 yaw = final_yaw if final_yaw is not None else (n.yaw or 0.0)
+            pts.append((n.x, n.y, yaw, True))
+            prev = n
+        self._is_node = [p[3] for p in pts]
+        goal = NavigateThroughPoses.Goal()
+        for x, y, yaw, _ in pts:
             ps = PoseStamped()
             ps.header.frame_id = 'map'
             ps.header.stamp = self.node.get_clock().now().to_msg()
-            ps.pose.position.x, ps.pose.position.y = n.x, n.y
+            ps.pose.position.x, ps.pose.position.y = x, y
             ps.pose.orientation.z, ps.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
             goal.poses.append(ps)
         self._goal = 'pending'
@@ -88,7 +104,8 @@ class RobotAgent:
     def _on_feedback(self, seq, fb):
         if seq != self._seq or not self.on_progress:
             return
-        passed = len(self.leg_nodes) - fb.feedback.number_of_poses_remaining
+        passed_poses = len(self._is_node) - fb.feedback.number_of_poses_remaining
+        passed = sum(self._is_node[:max(passed_poses, 0)])   # count only real route nodes
         if passed > 0:
             self.on_progress(self.name, self.leg_nodes[:passed])
 

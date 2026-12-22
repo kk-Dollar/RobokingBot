@@ -1,0 +1,174 @@
+# RobokingBot: autonomous warehouse AMR with a fleet manager
+
+A differential-drive AMR (1000 × 800 × 350 mm, 150 mm wheels) designed in Fusion 360. It is simulated
+in Gazebo Fortress with ROS 2 Humble, navigates a 30 × 20 m warehouse autonomously with Nav2, and
+takes transport jobs from a lightweight **Fleet Management System (FMS)**.
+
+| | |
+|---|---|
+| CAD | `cad/warehouse_amr.f3d`, renders in `cad/images/`, original fusion2urdf export in `cad/fusion2urdf_export/` |
+| Robot model | `ws/src/amr_description` (Xacro, CAD meshes, sensors, Gazebo plugins) |
+| Warehouse + map | `ws/src/amr_gazebo` (generated world + zone graph), map in `ws/src/amr_bringup/maps/` |
+| Navigation | `ws/src/amr_bringup` (EKF, SLAM, AMCL, Nav2, safety) |
+| Backend | `ws/src/amr_fms` (FMS) + `ws/src/amr_interfaces` (messages / services) |
+| Design spec | `docs/mechanical_design.md` |
+
+---
+
+## 1. Robot and sensors
+
+![robot](cad/images/fusion_isometric.png)
+
+- **Drive:** two drive wheels at mid-length plus a front and a rear caster. The robot turns in place
+  about its centre (swept radius 0.64 m), which keeps narrow aisles workable.
+- **Model:** visuals are the CAD meshes. Collisions are primitives (fast, stable contacts). The body
+  inertia comes from CAD; the sensors use datasheet masses.
+
+| Sensor | Mount | Job |
+|---|---|---|
+| **3D LiDAR** (16 ch, ±15°, 10 Hz) | mast, 0.55 m (lowest beam clears the body: 0.64 m · tan 15° + 0.35 m deck) | SLAM, localization, tall / overhanging obstacles |
+| **2D LiDAR** (180°, 20 Hz) | front, 0.18 m | **safety** (collision monitor), fast front obstacle detection |
+| **Depth camera** (87° HFOV, tilted 15° down) | front, 0.30 m | low obstacles below the 2D LiDAR plane |
+| IMU (100 Hz) | centre | yaw rate for the odometry EKF |
+
+## 2. Navigation stack
+
+```
+Gazebo (DiffDrive, sensors) ── ros_gz_bridge ──► ROS 2
+ wheels (vx) + gyro (vyaw) ─► EKF ─► odom → base_footprint
+ 3D cloud ─► pointcloud_to_laserscan (0.3–2.0 m band, 360°) ─► slam_toolbox (mapping) / AMCL (map → odom)
+ Nav2: Smac 2D planner ─► RotationShim + Regulated Pure Pursuit ─► velocity smoother ─► collision monitor ─► cmd_vel
+ costmaps: voxel layer fed by 2D LiDAR + 3D LiDAR + depth camera; global obstacle layer for re-planning
+```
+
+- **Odometry:** each sensor gives what it measures best. The wheels give forward speed; the gyro
+  gives yaw rate, because wheel yaw rate slips on spot turns.
+- **Mapping:** slam_toolbox (graph SLAM with strict loop closure, since warehouse aisles look alike)
+  on the flattened 3D scan. The map frame is aligned to the warehouse coordinates.
+- **Planning:** Smac 2D (A\* on the costmap). A 1 m inflation keeps paths on the aisle centre lines.
+- **Control:** rotate toward the path first, then follow it at 0.8 m/s with Regulated Pure Pursuit,
+  slowing in tight turns and near obstacles.
+- **Safety:** the collision monitor runs on the 2D LiDAR and is the last stage before the wheels.
+  - Slowdown zone: 40 % speed.
+  - **Approach mode:** limits any command that would collide within 1.2 s, but still allows backing away.
+  - The robot stops if the LiDAR goes silent.
+
+**Measured in simulation, against Gazebo ground truth:**
+
+| | |
+|---|---|
+| Map accuracy (walls, racks, tables vs. true geometry) | 3.7 cm mean, 6.5 cm max |
+| Localization (AMCL) at 7 stations | 1–4 cm |
+| 7-station tour through all aisles, incl. the narrow aisle | 7/7 reached, docking within 8 cm |
+| Obstacle appearing 1.5 m ahead at 0.8 m/s | stops with 0.79 m margin, then plans around it |
+| Wall in the narrow aisle (not on the map) | Nav2 re-plans through another aisle |
+| Low box (12 cm) / workbench top (0.75 m) | both in the costmap (depth camera / 3D LiDAR) |
+
+## 3. Backend: Fleet Management System
+
+```
+ clients: /fms/submit_task, task generator           /fms/fleet_state, RViz markers
+                 │                                              ▲
+ ┌───────────────▼────────────── FMS node ─────────────────────┴───┐
+ │ TaskManager ─► Allocator ─► Router (A* on zone graph) ─► TrafficManager │
+ │  state machine  ETA + Hungarian   which aisles        zone reservations, deadlocks │
+ │ RobotAgent per robot: zone route ─► NavigateThroughPoses ─► result / feedback │
+ └──────────────────────────────┬──────────────────────────────────┘
+                                ▼  per robot (namespaced): Nav2 plans and drives the real path
+```
+
+### Zone graph: the "zone pathway"
+- The world generator writes, from the same description as the Gazebo world, a **topological graph**:
+  24 nodes (intersections, stations, parking) and 31 lanes.
+- Every node and lane is a **traffic zone with a capacity**: the narrow aisle and the intersections take 1
+  robot, wide aisles and corridors take 2.
+- The graph decides **which aisles** a robot uses. Nav2 still plans the metric path, so **no path is predefined**.
+
+### A hybrid planner in four layers
+| Layer | Algorithm | Decides |
+|---|---|---|
+| Fleet | ETA cost + **Hungarian assignment** | which robot does which task |
+| Topological | **A\*** on the zone graph (straight-line heuristic, admissible) | the sequence of aisles / zones |
+| Metric | **Smac A\*** on the costmap | the exact collision-free path |
+| Reactive | **Regulated Pure Pursuit** + collision monitor | velocity right now |
+
+### Components (`ws/src/amr_fms/amr_fms/`)
+- **`task_manager.py`:**
+  - task state machine `QUEUED → ASSIGNED → TO_PICKUP → LOADING → TO_DROP → UNLOADING → DONE`,
+    plus `FAILED` / `CANCELLED`; illegal transitions are rejected;
+  - queue ordered by **priority, then age** (no starvation);
+  - random task generator.
+- **`allocator.py`:**
+  - ETA = A\* route length ÷ average speed + a turn penalty per direction change + load/unload time
+    + the robot's remaining work;
+  - the **Hungarian algorithm** (`scipy.optimize.linear_sum_assignment`) minimises the *total* ETA
+    over the first N queued tasks (N = free robots), so priorities are respected.
+- **`zone_graph.py`:** loader, **A\*** routing, lane blocking, the zones a route passes through.
+- **`traffic_manager.py`:**
+  - **zone reservations:** a robot reserves the zones ahead before entering and releases them behind;
+    a full zone makes it **wait** at the last zone it holds;
+  - **deadlock detection:** a cycle in the **wait-for graph** (DFS); the lowest-priority robot yields and re-routes.
+- **`robot_agent.py`:**
+  - turns a zone route into one `NavigateThroughPoses` goal;
+  - via-points are the intersections **plus the middle of every long lane**, which pins the robot to the
+    aisle the FMS reserved.
+- **`fms_node.py`:**
+  - 1 Hz dispatch loop: expire lane blocks → handling timers → waiting robots retry → deadlock check
+    → allocation → publish;
+  - services, `FleetState`, RViz markers (lanes, reserved zones in orange, blocked lanes in red, robot status).
+
+### Failure handling
+```
+Nav2 fails (blocked aisle, no progress, …)
+ → attempts ≤ 2: block that lane (expires after 120 s), A* re-route from the robot's position, retry
+ → attempts > 2: pickup leg → task back to the queue (reassigned); load on board → FAILED; robot recovers
+```
+
+### Tests
+- `ws/src/amr_fms/test/`: **30 unit tests**, no simulator needed:
+  - A\* optimal on all 72 station pairs vs. a reference Dijkstra, with and without blocked lanes;
+  - the state machine; the queue order; ETA; Hungarian vs. greedy;
+  - reservations; 2- and 3-robot deadlock cycles.
+- End to end in simulation: tasks submitted through the service are delivered (pickup → loading → drop-off
+  → unloading → DONE), and an unknown station is rejected.
+
+### Multi-robot (bonus): status
+- The FMS is written for N robots: namespaced Nav2 launch, per-robot agents, reservations, and deadlock
+  detection and resolution, all unit-tested.
+- A 3-robot simulation run is **not demonstrated yet**.
+
+## 4. Run it
+
+```bash
+cd ws && colcon build --symlink-install && source install/setup.bash
+
+# Simulation + Nav2 + RViz (robot starts localized at PARK1)
+ros2 launch amr_bringup navigation.launch.py
+# Fleet manager (second terminal)
+ros2 launch amr_fms fms.launch.py                    # add generator_period_s:=60 for random jobs
+# Jobs (third terminal): pickup:dropoff[:priority]
+ros2 run amr_fms submit_tasks PK1:DP3 PK3:DP1 PK2:DP2:5
+ros2 topic echo /fms/fleet_state                     # RViz: add MarkerArray /fms/markers
+
+# Mapping (to rebuild the map)
+ros2 launch amr_bringup mapping.launch.py
+ros2 run teleop_twist_keyboard teleop_twist_keyboard
+ros2 run nav2_map_server map_saver_cli -f src/amr_bringup/maps/warehouse
+
+# Unit tests
+cd src/amr_fms && python3 -m pytest test/ -v
+```
+
+Requirements: Ubuntu 22.04, ROS 2 Humble, Gazebo Fortress, `ros-humble-navigation2`, `ros-humble-slam-toolbox`,
+`ros-humble-robot-localization`, `ros-humble-ros-gz`, `ros-humble-pointcloud-to-laserscan`, `python3-scipy`.
+
+## 5. Warehouse
+
+![warehouse map](docs/images/warehouse_map.png)
+
+- 30 × 20 m, 8 pallet racks.
+- Aisles: two wide two-way aisles (3 m), one **narrow single-lane aisle** (2 m), a cross aisle, and
+  north and south corridors.
+- Stations: 3 pickup stations (west), 3 drop docks (east), 3 parking bays.
+- Test obstacles chosen per sensor: a tall pallet stack, a 12 cm box, and a workbench (only its legs reach the 2D LiDAR plane).
+- The world and its zone graph are generated by `ws/src/amr_gazebo/tools/make_warehouse.py`.
