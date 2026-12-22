@@ -45,7 +45,7 @@ amcl:
     update_min_d: 0.1
     do_beamskip: false
     tf_broadcast: true
-    transform_tolerance: 0.5
+    transform_tolerance: 1.0             # map->odom is dated 1 s ahead: survives a late AMCL update under CPU load
     save_pose_rate: 0.5
     set_initial_pose: true               # pose comes from the launch file (the spawn pose)
     initial_pose: {x: 0.0, y: 0.0, z: 0.0, yaw: 0.0}
@@ -98,7 +98,7 @@ controller_server:
       max_lookahead_dist: 1.8
       lookahead_time: 1.5
       use_velocity_scaled_lookahead_dist: true
-      transform_tolerance: 0.2
+      transform_tolerance: 0.5            # tolerate a delayed pose instead of aborting the goal
       min_approach_linear_velocity: 0.1
       approach_velocity_scaling_dist: 1.0
       use_collision_detection: true
@@ -285,7 +285,7 @@ behavior_server:
       plugin: nav2_behaviors/Wait
     global_frame: odom
     robot_base_frame: base_footprint
-    transform_tolerance: 0.2
+    transform_tolerance: 0.5
     simulate_ahead_time: 2.0
     max_rotational_vel: 0.8
     min_rotational_vel: 0.3

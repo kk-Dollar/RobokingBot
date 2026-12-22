@@ -178,6 +178,13 @@ coordinates them:
 leaving it, one arriving) was detected and resolved within about 2 seconds by robot3 re-routing; all tasks were
 delivered (see the video above).
 
+**Robustness under CPU load** (the 3-robot setup is heavy for one laptop): the localization/controller transform
+tolerances are loosened (AMCL 1.0 s, controller 0.5 s) and the depth camera runs at 160 × 120, 5 Hz. With 12
+busy CPU loops added on top of the same 3-robot run (load average about 30): transform errors 123 → 4, goals aborted
+by the controller 29 → 1, and the 3 tasks finished in 184 s instead of 230 s. The simulation speed itself did not
+measurably improve. The single-robot tour still reaches 7/7 stations and still sees the 12 cm box and the
+workbench top.
+
 **Startup notes:**
 - Nav2 stacks start staggered after their robots publish odometry.
 - CycloneDDS with a loopback config (`amr_bringup/config/multi_robot_env.sh`) is used, because FastDDS timed out
