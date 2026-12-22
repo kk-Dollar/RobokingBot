@@ -60,7 +60,9 @@ def nav_stack(context):
         node('nav2_smoother', 'smoother_server'),
         node('nav2_planner', 'planner_server'),
         node('nav2_behaviors', 'behavior_server', remaps=cmd_vel_nav),
-        node('nav2_bt_navigator', 'bt_navigator'),
+        node('nav2_bt_navigator', 'bt_navigator', extra={
+            # our through-poses tree: drops passed via-points reliably (see the XML header)
+            'default_nav_through_poses_bt_xml': os.path.join(bringup, 'config', 'navigate_through_poses.xml')}),
         node('nav2_waypoint_follower', 'waypoint_follower'),
         node('nav2_velocity_smoother', 'velocity_smoother', remaps=cmd_vel_nav),
         node('nav2_collision_monitor', 'collision_monitor'),
