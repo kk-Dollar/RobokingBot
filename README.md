@@ -29,33 +29,6 @@ https://github.com/user-attachments/assets/35415841-5e4f-411e-bc73-98f93e8cb3a3
 
 https://github.com/user-attachments/assets/8f3fa5dd-4b6f-4a58-af09-f447fa070d51
 
-**Single robot**: tasks `PK1:DP3` and `PK3:DP1`; an obstacle is dropped into the aisle during the second task.
-
-| Video time | What happens |
-|---|---|
-| 0:08 | tasks submitted and assigned |
-| 0:22-0:31 | task 1 unloaded and done, task 2 assigned |
-| 0:32 | a grey cube is placed in the aisle in Gazebo (not on the map) |
-| 0:45-0:55 | the robot reaches the cube and stops; Nav2 retries and runs its recoveries |
-| 1:04 | Nav2 aborts, the FMS logs `lane E_A3-C_A3 blocked for 120 s` (red line in RViz) and re-routes |
-| 1:19 | the robot reaches the pickup by the new route |
-| 1:30-1:47 | delivered, the lane re-opens (`block expired`), the robot parks at PARK1 |
-
-**3 robots**: three tasks, two of them to the same drop-off (DP2).
-
-| Video time | What happens |
-|---|---|
-| 0:05 | allocation: each robot takes the pickup at its own end of the warehouse |
-| 0:11-0:25 | the robots load one after the other |
-| 0:35-0:40 | first two deliveries done, robot2 drives back to its parking bay |
-| 0:49-0:51 | **deadlock**: robot1 sits in the dead-end station DP2 and wants out, robot3 sits in the only way in (E_A2) and wants DP2. The FMS detects the cycle and robot3 re-routes |
-| 1:30 | last delivery done |
-| 1:38-1:48 | all robots parked |
-
-The 3-robot recording was made on a laptop that was also running both GUIs and the screen recorder, so the
-simulation ran at about half real-time speed (the FMS reports `T0003 DONE in 66 s` while 121 s passed on the
-wall clock). The speed labels refer to the video, not to the simulation.
-
 ---
 
 ## 1. Robot and sensors
