@@ -12,6 +12,7 @@ takes transport jobs from a lightweight **Fleet Management System (FMS)**.
 | Navigation | `ws/src/amr_bringup` (EKF, SLAM, AMCL, Nav2, safety) |
 | Backend | `ws/src/amr_fms` (FMS) + `ws/src/amr_interfaces` (messages / services) |
 | Design spec | `docs/mechanical_design.md` |
+| Backend write-up | `docs/backend_architecture.md` (architecture, algorithms, ROS interface, failure handling) |
 
 ---
 
@@ -81,6 +82,9 @@ Gazebo (DiffDrive, sensors) ── ros_gz_bridge ──► ROS 2
 | Low box (12 cm) / workbench top (0.75 m) | both in the costmap (depth camera / 3D LiDAR) |
 
 ## 3. Backend: Fleet Management System
+
+The complete write-up of the backend (architecture, every algorithm, the ROS interface, design decisions and limits)
+is in [`docs/backend_architecture.md`](docs/backend_architecture.md). This section is the summary.
 
 ```
  clients: /fms/submit_task, task generator           /fms/fleet_state, RViz markers
