@@ -1,7 +1,10 @@
 # robot_localization EKF: wheel odometry + IMU -> odom -> base_footprint.
-# Only velocities are fused (vx, vyaw from wheels, vyaw from the gyro), so the
-# odom frame is continuous (REP-105) and wheel slip on a turn is corrected by
-# the gyro. Global drift is removed later by AMCL / SLAM (map -> odom).
+# Each sensor gives what it measures best:
+#   wheels -> forward speed (vx): good, slip along the wheel direction is small
+#   gyro   -> yaw rate (vyaw):    good, while wheel yaw rate is the worst signal
+#             on a diff drive (the wheels slip sideways when turning on the spot)
+# Only velocities are fused, so the odom frame is continuous (REP-105). Global
+# drift is removed by AMCL / SLAM (map -> odom).
 # Topic names are relative, so the same file works inside /robotN namespaces.
 ekf_filter_node:
   ros__parameters:
@@ -18,7 +21,7 @@ ekf_filter_node:
     odom0_config: [false, false, false,
                    false, false, false,
                    true,  false, false,
-                   false, false, true,
+                   false, false, false,
                    false, false, false]
     odom0_queue_size: 10
 

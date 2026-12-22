@@ -72,8 +72,8 @@ controller_server:
 
     progress_checker:
       plugin: nav2_controller::SimpleProgressChecker
-      required_movement_radius: 0.3
-      movement_time_allowance: 15.0      # blocked longer than this -> controller fails -> recovery / FMS
+      required_movement_radius: 0.2      # docking is legitimately slow: 0.2 m in 20 s
+      movement_time_allowance: 20.0      # blocked longer than this -> controller fails -> recovery / FMS
 
     goal_checker:
       plugin: nav2_controller::SimpleGoalChecker
@@ -99,7 +99,7 @@ controller_server:
       lookahead_time: 1.5
       use_velocity_scaled_lookahead_dist: true
       transform_tolerance: 0.2
-      min_approach_linear_velocity: 0.08
+      min_approach_linear_velocity: 0.1
       approach_velocity_scaling_dist: 1.0
       use_collision_detection: true
       max_allowed_time_to_collision_up_to_carrot: 1.5
@@ -318,7 +318,7 @@ velocity_smoother:
 # Safety layer on the 2D LiDAR, independent of planning and the costmaps. It
 # filters the final velocity command (like the warning / protective fields of a
 # real safety laser scanner):
-#   SLOWDOWN zone (1 m in front)  -> 40 % speed
+#   SLOWDOWN zone (0.6 m in front) -> 40 % speed
 #   APPROACH (protective)         -> simulates the robot footprint along the
 #     current command and limits it so there is never a collision within the
 #     next 1.2 s: brakes to a stop in front of an obstacle (at 0.8 m/s braking
@@ -345,9 +345,9 @@ collision_monitor:
       max_points: 3
       visualize: false
       enabled: true
-    PolygonSlow:                         # up to 1.0 m in front
-      type: polygon
-      points: [1.58, 0.5, 1.58, -0.5, 0.58, -0.5, 0.58, 0.5]
+    PolygonSlow:                         # up to 0.6 m in front (shorter than the 0.73 m
+      type: polygon                      # docking gap, so a parked robot is not slowed by the table)
+      points: [1.18, 0.5, 1.18, -0.5, 0.58, -0.5, 0.58, 0.5]
       action_type: slowdown
       max_points: 3
       slowdown_ratio: 0.4
