@@ -83,7 +83,7 @@ Gazebo (DiffDrive, sensors) ── ros_gz_bridge ──► ROS 2
 
 ## 3. Backend: Fleet Management System
 
-The complete write-up of the backend (architecture, every algorithm, the ROS interface, design decisions and limits)
+The complete write-up of the backend (architecture, every algorithm, the ROS interface, and design decisions)
 is in [`docs/backend_architecture.md`](docs/backend_architecture.md). This section is the summary.
 
 ```

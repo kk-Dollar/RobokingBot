@@ -205,12 +205,3 @@ Parameters (`config/fms.yaml`, `config/fms_multi.yaml`): `robots`, `namespaces`,
   through another aisle and delivered.
 - **Simulation, three robots:** 6 of 6 tasks delivered, closest approach between two robots 2.78 m, deadlocks resolved
   (see the demo videos in the README).
-
-## 9. Limitations
-
-- Loading and unloading are simulated delays; there is no real payload handling.
-- Zone reservations make robots wait at intersections. They are conservative, not optimal for throughput.
-- The FMS is one process with no persistent storage: tasks are lost if it restarts.
-- Deadlock recovery covers cycles that a re-route or a one-step side-step can break; it does not prove freedom from
-  deadlock for every possible layout and task mix.
-- Tested in simulation only, as the brief describes.
