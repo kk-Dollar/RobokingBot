@@ -15,6 +15,45 @@ takes transport jobs from a lightweight **Fleet Management System (FMS)**.
 
 ---
 
+## Demo videos
+
+Screen recordings of the real simulation (Gazebo, RViz and the FMS terminal side by side). **Click a picture to
+play it.** Nothing was cut: the quiet parts are sped up and labelled (`8x`, `6x`, ...), and the moments that
+matter play in real time (`real time (1x)`).
+
+| Single robot (1:51) | 3 robots (1:59) |
+|---|---|
+| [![Single robot demo](demo/single_robot_preview.jpg)](demo/demo_single_robot.mp4) | [![3 robot demo](demo/3_robots_preview.jpg)](demo/demo_3_robots.mp4) |
+
+**Single robot**: tasks `PK1:DP3` and `PK3:DP1`; an obstacle is dropped into the aisle during the second task.
+
+| Video time | What happens |
+|---|---|
+| 0:08 | tasks submitted and assigned |
+| 0:22-0:31 | task 1 unloaded and done, task 2 assigned |
+| 0:32 | a grey cube is placed in the aisle in Gazebo (not on the map) |
+| 0:45-0:55 | the robot reaches the cube and stops; Nav2 retries and runs its recoveries |
+| 1:04 | Nav2 aborts, the FMS logs `lane E_A3-C_A3 blocked for 120 s` (red line in RViz) and re-routes |
+| 1:19 | the robot reaches the pickup by the new route |
+| 1:30-1:47 | delivered, the lane re-opens (`block expired`), the robot parks at PARK1 |
+
+**3 robots**: three tasks, two of them to the same drop-off (DP2).
+
+| Video time | What happens |
+|---|---|
+| 0:05 | allocation: each robot takes the pickup at its own end of the warehouse |
+| 0:11-0:25 | the robots load one after the other |
+| 0:35-0:40 | first two deliveries done, robot2 drives back to its parking bay |
+| 0:49-0:51 | **deadlock**: robot1 sits in the dead-end station DP2 and wants out, robot3 sits in the only way in (E_A2) and wants DP2. The FMS detects the cycle and robot3 re-routes |
+| 1:30 | last delivery done |
+| 1:38-1:48 | all robots parked |
+
+The 3-robot recording was made on a laptop that was also running both GUIs and the screen recorder, so the
+simulation ran at about half real-time speed (the FMS reports `T0003 DONE in 66 s` while 121 s passed on the
+wall clock). The speed labels refer to the video, not to the simulation.
+
+---
+
 ## 1. Robot and sensors
 
 ![robot](cad/images/fusion_isometric.png)
@@ -125,10 +164,10 @@ Nav2 fails (blocked aisle, no progress, …)
 ```
 
 ### Tests
-- `ws/src/amr_fms/test/`: **30 unit tests**, no simulator needed:
+- `ws/src/amr_fms/test/`: **34 unit tests**, no simulator needed:
   - A\* optimal on all 72 station pairs vs. a reference Dijkstra, with and without blocked lanes;
   - the state machine; the queue order; ETA; Hungarian vs. greedy;
-  - reservations; 2- and 3-robot deadlock cycles.
+  - reservations; 2- and 3-robot deadlock cycles; first-come-first-served zone fairness; the dead-end station swap.
 - End to end in simulation: tasks submitted through the service are delivered (pickup → loading → drop-off
   → unloading → DONE), and an unknown station is rejected.
 
@@ -142,9 +181,12 @@ coordinates them:
 - **Traffic management:** zone reservations with a **4-node horizon** that is extended while the robot moves.
   A robot only stops if the next zone is held by another robot, and capacity-1 zones (the narrow aisle,
   intersections, stations) are never shared.
-- **Deadlock detection and recovery:** a cycle in the wait-for graph. The lowest-priority robot re-routes or,
-  when there is no other route (e.g. a robot waiting at an intersection for a station whose occupant wants to
-  leave through that intersection), **side-steps** to a free neighbouring intersection and re-plans.
+- **Deadlock detection and recovery:** a cycle in the wait-for graph. The robots in the cycle are asked to give way,
+  lowest task priority first: a robot **re-routes** if another route exists, otherwise **side-steps** to a free
+  neighbouring node and re-plans. If the first robot cannot move (for example it sits in a dead-end station whose
+  only exit is held by the other robot), the **next robot in the cycle is asked**.
+- **Fairness:** a freed zone goes to the robot that has waited longest, so a robot that stepped aside to let
+  another pass cannot immediately take the zone back (livelock).
 - **Collision avoidance:** the robots see each other with their LiDARs (costmaps + collision monitor) underneath
   the traffic rules.
 - **Idle robots return to their parking bay**, so they don't block stations.
@@ -154,6 +196,10 @@ coordinates them:
 - One deadlock (robot2 ↔ robot3, at PK2 / W_A2): detected, then robot2 side-stepped W_A2 → W_A1 and both completed.
 - **Closest approach** between any two robot centres over the whole run: **2.78 m** (bodies are 1.0 × 0.8 m).
 - Gazebo at 0.996 × real time, all 6 Nav2 lifecycle managers active.
+
+**Recorded demo (3 tasks, two to the same drop-off DP2):** a head-on swap at the dead-end station DP2 (one robot
+leaving it, one arriving) was detected and resolved within about 2 seconds by robot3 re-routing; all tasks were
+delivered (see the video above).
 
 **Startup notes:**
 - Nav2 stacks start staggered after their robots publish odometry.
