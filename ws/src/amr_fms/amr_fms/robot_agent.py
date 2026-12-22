@@ -120,6 +120,7 @@ class RobotAgent:
 
     def cancel(self) -> None:
         self._seq += 1                                  # drop any later callbacks of this goal
-        if self._goal not in (None, 'pending'):
+        # isinstance, not "in (None, 'pending')": rclpy's goal handle __eq__ crashes on None
+        if self._goal is not None and not isinstance(self._goal, str):
             self._goal.cancel_goal_async()
         self._goal = None

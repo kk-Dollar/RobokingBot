@@ -51,6 +51,10 @@ class Runtime:
         self.target_yaw = None
         self.timer_until = 0.0         # end of loading / unloading
         self.recover_until = 0.0
+        self.home = ''                 # parking node the robot returns to when idle
+        self.homing = False            # driving home (no task); can be interrupted by a task
+        self.yielding = False          # side-stepping to break a deadlock, then re-plan
+        self.idle_since = 0.0
 
 
 class FmsNode(Node):
@@ -83,6 +87,7 @@ class FmsNode(Node):
         for name, ns, start in zip(gp('robots'), gp('namespaces'), gp('start_nodes')):
             agent = RobotAgent(self, name, ns, self.graph, start, self.on_result, self.on_progress)
             self.robots[name] = Runtime(agent)
+            self.robots[name].home = start
             self.traffic.request(name, [start])            # it stands there
 
         self.create_service(SubmitTask, '/fms/submit_task', self.srv_submit)
@@ -157,12 +162,20 @@ class FmsNode(Node):
             self.log(f'generator: {t.id} {p} -> {d}')
 
         self.allocate()                                          # 5. allocation
+        self.send_idle_home(now)
         self.publish()                                           # 6. state + markers
 
     def allocate(self):
-        free = [RobotInfo(n, r.agent.nearest_node())
-                for n, r in self.robots.items() if r.agent.state == IDLE and not r.agent.task_id]
+        free = [RobotInfo(n, r.agent.nearest_node()) for n, r in self.robots.items()
+                if not r.agent.task_id and (r.agent.state == IDLE or r.homing)]
         for robot, task_id, eta in self.alloc.assign(free, self.tasks.queued()):
+            r = self.robots[robot]
+            if r.homing:                                     # a task beats going home
+                r.agent.cancel()
+                r.homing = False
+                here = r.agent.nearest_node()
+                self.traffic.release_all(robot, keep=[here])
+                self.traffic.request(robot, [here])
             t = self.tasks.transition(task_id, tm.ASSIGNED, f'assigned to {robot}')
             t.robot, t.eta_s, t.attempts = robot, eta, 0
             r = self.robots[robot]
@@ -170,6 +183,17 @@ class FmsNode(Node):
             self.log(f'{task_id} -> {robot} (ETA {eta:.0f} s)')
             self.tasks.transition(task_id, tm.TO_PICKUP, f'{robot} driving to {t.pickup}')
             self.start_leg_to(robot, r, t.pickup)
+
+    def send_idle_home(self, now):
+        """An idle robot left at a station blocks it: after 5 s idle, drive back to parking."""
+        for name, r in self.robots.items():
+            if r.agent.state != IDLE or r.agent.task_id or r.homing:
+                r.idle_since = now
+                continue
+            if now - r.idle_since > 5.0 and r.agent.nearest_node() != r.home:
+                r.homing = True
+                self.log(f'{name} idle -> returning to {r.home}')
+                self.start_leg_to(name, r, r.home)
 
     # ================================================================ plans and legs
     def start_leg_to(self, name, r, target):
@@ -180,48 +204,85 @@ class FmsNode(Node):
     def replan(self, name, r):
         start = r.agent.nearest_node()
         result = self.graph.astar(start, r.target)
-        t = self.tasks.get(r.agent.task_id)
+        t = self.tasks.get(r.agent.task_id) if r.agent.task_id else None
         if result is None:
             r.plan, r.agent.state = [], WAITING
-            t.info = f'no open route {start} -> {r.target}, waiting for a lane to reopen'
+            if t:
+                t.info = f'no open route {start} -> {r.target}, waiting for a lane to reopen'
             return
         r.plan = result[0]
-        t.route = list(r.plan)
+        if t:
+            t.route = list(r.plan)
         self.traffic.release_all(name, keep=[start])
         self.traffic.request(name, [start])
         self.advance(name, r)
 
+    HORIZON = 4      # nodes reserved ahead when several robots share the warehouse
+
     def advance(self, name, r):
-        """Reserve as far along the plan as possible and drive there."""
-        zones = self.graph.zones_on_path(r.plan)
+        """Reserve as far along the plan as allowed and drive there.
+
+        With several robots only a HORIZON of a few nodes is reserved at a time (and
+        extended leg by leg): a robot never locks zones far ahead that it may not reach
+        for a long time, e.g. if its Nav2 is not working. One robot reserves the whole route.
+        """
+        ahead = r.plan if len(self.robots) == 1 else r.plan[:self.HORIZON + 1]
+        zones = self.graph.zones_on_path(ahead)
         granted, blocked_at = self.traffic.request(name, zones)
         last_node = (len(granted) - 1) // 2                 # zones = node, edge, node, ...
         self.traffic.release(name, zones[2 * last_node + 1:len(granted)])   # no dangling lane
         if last_node == 0 and len(r.plan) > 1:
             r.agent.state = WAITING
-            self.tasks.get(r.agent.task_id).info = f'{name} waiting for zone {blocked_at}'
+            if r.agent.task_id:
+                self.tasks.get(r.agent.task_id).info = f'{name} waiting for zone {blocked_at}'
             return
         r.leg_end = last_node
         r.agent.state = BUSY
-        yaw = r.target_yaw if last_node == len(r.plan) - 1 else None
-        r.agent.drive(r.plan[1:last_node + 1], yaw, from_node=r.plan[0])
+        r.agent.drive(r.plan[1:last_node + 1], self.leg_yaw(r, last_node), from_node=r.plan[0])
+
+    def leg_yaw(self, r, end):
+        """Heading at a leg's end: the docking heading at the target, otherwise the
+        direction of the NEXT lane (so the robot never turns to a default heading
+        at an intermediate stop and back again)."""
+        if end >= len(r.plan) - 1:
+            return r.target_yaw
+        a, b = self.graph.nodes[r.plan[end]], self.graph.nodes[r.plan[end + 1]]
+        return math.atan2(b.y - a.y, b.x - a.x)
 
     def on_progress(self, name, passed):
-        """Release the zones behind the robot as it passes via-points."""
+        """Release the zones behind the robot as it passes via-points, and extend its
+        reservation ahead while it is still moving (no stop at the end of each leg)."""
         r = self.robots[name]
         k = len(passed)                                     # robot is near plan[k]
         self.traffic.release(name, self.graph.zones_on_path(r.plan)[:2 * k])
+        if len(self.robots) == 1 or r.leg_end >= len(r.plan) - 1 or r.leg_end - k > 1:
+            return                                          # whole route held, or end not near yet
+        end = min(k + self.HORIZON, len(r.plan) - 1)
+        zones = self.graph.zones_on_path(r.plan[k:end + 1])
+        granted, _ = self.traffic.request(name, zones)
+        last = k + (len(granted) - 1) // 2
+        self.traffic.release(name, zones[2 * (last - k) + 1:len(granted)])
+        if last > r.leg_end:                                # got more: send the longer route now
+            r.plan = r.plan[k:]
+            r.leg_end = last - k
+            r.agent.drive(r.plan[1:r.leg_end + 1], self.leg_yaw(r, r.leg_end), from_node=r.plan[0])
 
     def on_result(self, name, ok, info):
         r = self.robots[name]
         t = self.tasks.get(r.agent.task_id) if r.agent.task_id else None
-        if t is None or not t.active:
+        if t is None and not (r.homing or r.yielding):
+            return
+        if t is not None and not t.active:
             return
         if not ok and info in NAV2_NOT_READY:
             # Nav2 not (yet) active: not the lane's fault. Don't count an attempt or block
             # anything, just retry from the dispatch loop.
             r.agent.state = WAITING
-            t.info = f'{name}: {info}, retrying'
+            here = r.plan[0] if r.plan else r.agent.nearest_node()
+            self.traffic.release_all(name, keep=[here])   # don't block others meanwhile
+            self.traffic.request(name, [here])
+            if t:
+                t.info = f'{name}: {info}, retrying'
             return
         if ok:
             done = r.plan[:r.leg_end + 1]
@@ -229,8 +290,16 @@ class FmsNode(Node):
             r.plan = r.plan[r.leg_end:]
             if len(r.plan) > 1:                             # partial leg: continue
                 self.advance(name, r)
+            elif r.yielding:                                # side-step done: plan again
+                r.yielding = False
+                self.replan(name, r)
+            elif t is None:                                 # arrived home
+                r.homing, r.agent.state = False, IDLE
+                self.log(f'{name} parked at {r.home}')
             else:
                 self.arrived(name, r, t)
+        elif t is None:                                     # homing failed: just stay idle
+            r.homing, r.yielding, r.agent.state, r.plan = False, False, IDLE, []
         else:
             self.failed(name, r, t, info)
 
@@ -309,7 +378,21 @@ class FmsNode(Node):
                 self.traffic.release_all(name, keep=[r.plan[0]])
                 self.advance(name, r)
                 return
-        self.traffic.release_all(name, keep=[r.agent.nearest_node()])
+        # No other route: SIDE-STEP to a free neighbouring intersection, releasing the
+        # zone the others need, then re-plan from there.
+        here = r.agent.nearest_node()
+        wanted = {z for o, z in self.traffic.waiting_for.items() if o != name}
+        for nb in sorted(self.graph.neighbours[here], key=lambda n: self.graph.nodes[n].type != 'intersection'):
+            lane = self.graph.edge(here, nb)
+            if (self.graph.is_open(here, nb) and nb not in wanted and lane.zone not in wanted
+                    and self.traffic.free_for(name, nb) and self.traffic.free_for(name, lane.zone)):
+                self.log(f'{name} side-steps {here} -> {nb} to break the deadlock')
+                r.agent.cancel()
+                r.plan, r.yielding = [here, nb], True
+                self.traffic.release_all(name, keep=[here])
+                self.advance(name, r)
+                return
+        self.log(f'{name}: no free neighbour to side-step to, waiting')
 
     # ================================================================ publishing
     def publish(self):
@@ -360,7 +443,15 @@ class FmsNode(Node):
                 txt.pose.position.x, txt.pose.position.y, txt.pose.position.z = n.x, n.y + 0.7, 0.3
                 txt.text = n.id
                 arr.markers.append(txt)
+        palette = [(0.1, 0.6, 1.0, 0.9), (1.0, 0.3, 0.8, 0.9), (0.2, 0.9, 0.4, 0.9), (1.0, 0.9, 0.1, 0.9)]
         for i, (name, r) in enumerate(self.robots.items()):
+            body = mk('robots', i, Marker.CUBE, palette[i % len(palette)], 1.0)
+            body.scale.y, body.scale.z = 0.8, 0.35
+            body.pose.position.x, body.pose.position.y = r.agent.pose[0], r.agent.pose[1]
+            body.pose.position.z = 0.2
+            half = r.agent.pose[2] / 2
+            body.pose.orientation.z, body.pose.orientation.w = math.sin(half), math.cos(half)
+            arr.markers.append(body)
             txt = mk('robot_status', i, Marker.TEXT_VIEW_FACING, (1, 1, 0.2, 1), 0.45)
             txt.pose.position.x, txt.pose.position.y, txt.pose.position.z = r.agent.pose[0], r.agent.pose[1], 1.4
             t = self.tasks.get(r.agent.task_id) if r.agent.task_id else None

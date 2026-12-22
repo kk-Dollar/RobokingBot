@@ -1,0 +1,13 @@
+# FMS for the 3-robot fleet (amr_bringup multi_robot.launch.py)
+fms:
+  ros__parameters:
+    use_sim_time: true
+    robots: [robot1, robot2, robot3]
+    namespaces: [robot1, robot2, robot3]
+    start_nodes: [PARK1, PARK2, PARK3]
+    avg_speed: 0.6
+    handling_time_s: 5.0
+    max_attempts: 2
+    block_ttl_s: 120.0
+    generator_period_s: 0.0
+    generator_seed: 1

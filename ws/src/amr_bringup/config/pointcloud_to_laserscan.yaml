@@ -3,7 +3,7 @@
 # level and 0.55 m above the ground, so -0.25..1.45 = 0.3..2.0 m above the floor)
 # and publishes the nearest one per angle bin. Floor and ceiling are ignored;
 # racks are seen over their full height.
-pointcloud_to_laserscan:
+/**/pointcloud_to_laserscan:  # "/**/" = in any namespace
   ros__parameters:
     target_frame: ""            # empty = stay in the LiDAR frame (no TF lookup needed)
     transform_tolerance: 0.01

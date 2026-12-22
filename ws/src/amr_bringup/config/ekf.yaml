@@ -6,7 +6,7 @@
 # Only velocities are fused, so the odom frame is continuous (REP-105). Global
 # drift is removed by AMCL / SLAM (map -> odom).
 # Topic names are relative, so the same file works inside /robotN namespaces.
-ekf_filter_node:
+/**/ekf_filter_node:          # "/**/" = in any namespace (robot1, robot2, ...)
   ros__parameters:
     frequency: 30.0
     sensor_timeout: 0.1
