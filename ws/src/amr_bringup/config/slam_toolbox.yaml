@@ -1,6 +1,6 @@
 # slam_toolbox (online async, graph SLAM: Karto scan matcher + Ceres pose-graph optimiser).
 #
-# Input: /scan_3d, the 3D LiDAR flattened to a 360 deg scan (cloud_to_scan.py).
+# Input: /scan_3d, the 3D LiDAR flattened to a 360 deg scan (pointcloud_to_laserscan).
 # The 2D safety LiDAR is NOT used for SLAM: it only sees 180 deg forward, at
 # 0.18 m it sees pallets and people that move, and it is reserved for safety.
 #
