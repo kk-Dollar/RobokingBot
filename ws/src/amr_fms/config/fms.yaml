@@ -1,0 +1,15 @@
+# FMS parameters (single robot, no namespace). For a fleet list several robots:
+#   robots: [robot1, robot2, robot3], namespaces: [robot1, robot2, robot3],
+#   start_nodes: [PARK1, PARK2, PARK3]
+fms:
+  ros__parameters:
+    use_sim_time: true
+    robots: [robot1]
+    namespaces: [""]
+    start_nodes: [PARK1]
+    avg_speed: 0.6            # m/s average incl. turns and docking (for ETA)
+    handling_time_s: 5.0      # simulated loading / unloading time
+    max_attempts: 2           # navigation retries (with re-routing) before giving up
+    block_ttl_s: 120.0        # a lane blocked after a failure reopens after this
+    generator_period_s: 0.0   # > 0: create a random task every N seconds
+    generator_seed: 1

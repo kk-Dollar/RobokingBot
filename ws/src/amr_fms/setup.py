@@ -21,5 +21,8 @@ setup(
     description='Lightweight fleet management system for the warehouse AMRs',
     license='Apache-2.0',
     tests_require=['pytest'],
-    entry_points={'console_scripts': []},
+    entry_points={'console_scripts': [
+        'fms_node = amr_fms.fms_node:main',
+        'submit_tasks = amr_fms.submit_tasks:main',
+    ]},
 )
