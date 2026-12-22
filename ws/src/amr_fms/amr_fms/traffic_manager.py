@@ -19,6 +19,8 @@ class TrafficManager:
         self.capacity = dict(capacities)          # zone id -> max robots
         self.holders: dict[str, set[str]] = {}    # zone id -> robots holding it
         self.waiting_for: dict[str, str] = {}     # robot -> zone it is waiting for
+        self.wait_seq: dict[str, int] = {}        # robot -> when it started waiting (FIFO order)
+        self._seq = 0
 
     @classmethod
     def from_graph(cls, graph) -> 'TrafficManager':
@@ -28,8 +30,27 @@ class TrafficManager:
 
     # ------------------------------------------------------------ reservations
     def free_for(self, robot: str, zone: str) -> bool:
+        """Can `robot` have `zone` now? Capacity, plus FIFO fairness: a robot that has been
+        waiting for the zone goes first. Without this, a robot that just stepped aside to let
+        another pass would immediately re-take the zone it left (a livelock)."""
         h = self.holders.get(zone, set())
-        return robot in h or len(h) < self.capacity.get(zone, 1)
+        if robot in h:
+            return True
+        if len(h) >= self.capacity.get(zone, 1):
+            return False
+        mine = self.wait_seq.get(robot, float('inf'))
+        return not any(w != robot and z == zone and self.wait_seq.get(w, float('inf')) < mine
+                       for w, z in self.waiting_for.items())
+
+    def _wait(self, robot: str, zone: str) -> None:
+        if self.waiting_for.get(robot) != zone:
+            self._seq += 1
+            self.waiting_for[robot] = zone
+            self.wait_seq[robot] = self._seq
+
+    def _stop_waiting(self, robot: str) -> None:
+        self.waiting_for.pop(robot, None)
+        self.wait_seq.pop(robot, None)
 
     def request(self, robot: str, zones: list[str]) -> tuple[list[str], str | None]:
         """Reserve zones in order until one is full.
@@ -39,11 +60,11 @@ class TrafficManager:
         granted = []
         for z in zones:
             if not self.free_for(robot, z):
-                self.waiting_for[robot] = z
+                self._wait(robot, z)
                 return granted, z
             self.holders.setdefault(z, set()).add(robot)
             granted.append(z)
-        self.waiting_for.pop(robot, None)
+        self._stop_waiting(robot)
         return granted, None
 
     def release(self, robot: str, zones) -> None:
@@ -55,7 +76,7 @@ class TrafficManager:
         for z, h in self.holders.items():
             if z not in keep:
                 h.discard(robot)
-        self.waiting_for.pop(robot, None)
+        self._stop_waiting(robot)
 
     def held(self, robot: str) -> list[str]:
         return sorted(z for z, h in self.holders.items() if robot in h)
@@ -95,3 +116,9 @@ class TrafficManager:
     def choose_victim(cycle: list[str], priority: dict[str, int]) -> str:
         """Lowest task priority yields; ties broken by name (deterministic)."""
         return min(cycle, key=lambda r: (priority.get(r, 0), r))
+
+    @staticmethod
+    def victim_order(cycle: list[str], priority: dict[str, int]) -> list[str]:
+        """All robots of a deadlock cycle, in the order they should be asked to move aside:
+        lowest task priority first. The first one that can actually move aside does."""
+        return sorted(cycle, key=lambda r: (priority.get(r, 0), r))

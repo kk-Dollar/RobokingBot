@@ -81,6 +81,7 @@ class FmsNode(Node):
         self.handling_s, self.max_attempts = gp('handling_time_s'), gp('max_attempts')
         self.block_ttl, self.gen_period = gp('block_ttl_s'), gp('generator_period_s')
         self.blocked: dict[tuple, float] = {}          # (a, b) -> expiry time
+        self.dl_logged: dict[tuple, float] = {}        # deadlock cycle -> last time it was logged
         self.next_gen = self.now() + 5.0
 
         self.robots: dict[str, Runtime] = {}
@@ -151,9 +152,15 @@ class FmsNode(Node):
         if cycle:
             prio = {n: self.tasks.get(self.robots[n].agent.task_id).priority
                     if self.robots[n].agent.task_id else -1 for n in cycle}
-            victim = self.traffic.choose_victim(cycle, prio)
-            self.log(f'DEADLOCK {cycle}: {victim} yields and re-routes')
-            self.resolve_deadlock(victim, self.robots[victim])
+            key = tuple(sorted(cycle))
+            if now - self.dl_logged.get(key, -99) > 10.0:         # log a cycle once per 10 s
+                self.dl_logged[key] = now
+                self.log(f'DEADLOCK {cycle}: asking the robots to move aside, lowest priority first')
+            # The lowest-priority robot moves aside if it can; if it has no free neighbour
+            # (e.g. it sits in a dead-end station), the next robot in the cycle is asked.
+            for victim in self.traffic.victim_order(cycle, prio):
+                if self.resolve_deadlock(victim, self.robots[victim]):
+                    break
 
         if self.gen_period > 0 and now >= self.next_gen:         # random task generator
             self.next_gen = now + self.gen_period
@@ -366,20 +373,21 @@ class FmsNode(Node):
         r.recover_until = self.now() + 10.0
         self.log(f'{name} released ({why})')
 
-    def resolve_deadlock(self, name, r):
-        """Victim: re-route avoiding the lane it waits for; else give back its reservations ahead."""
-        if len(r.plan) >= 2:
+    def resolve_deadlock(self, name, r) -> bool:
+        """Try to make `name` give way. True if it moved or re-routed, False if it cannot."""
+        if len(r.plan) >= 2:                      # 1) another route that avoids the lane it waits for
             a, b = r.plan[0], r.plan[1]
             self.graph.block(a, b)
             result = self.graph.astar(r.plan[0], r.target)
             self.graph.unblock(a, b)
             if result:
+                self.log(f'{name} re-routes to break the deadlock')
                 r.plan = result[0]
                 self.traffic.release_all(name, keep=[r.plan[0]])
                 self.advance(name, r)
-                return
-        # No other route: SIDE-STEP to a free neighbouring intersection, releasing the
-        # zone the others need, then re-plan from there.
+                return True
+        # 2) no other route: SIDE-STEP to a free neighbouring node, releasing the zone the
+        # others need, then re-plan from there.
         here = r.agent.nearest_node()
         wanted = {z for o, z in self.traffic.waiting_for.items() if o != name}
         for nb in sorted(self.graph.neighbours[here], key=lambda n: self.graph.nodes[n].type != 'intersection'):
@@ -391,8 +399,8 @@ class FmsNode(Node):
                 r.plan, r.yielding = [here, nb], True
                 self.traffic.release_all(name, keep=[here])
                 self.advance(name, r)
-                return
-        self.log(f'{name}: no free neighbour to side-step to, waiting')
+                return True
+        return False
 
     # ================================================================ publishing
     def publish(self):

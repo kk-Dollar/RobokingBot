@@ -168,3 +168,61 @@ def test_three_robot_cycle(g):
     for r, z in (('a', 'C_A1'), ('b', 'E_A1'), ('c', 'W_A1')):
         tr.request(r, [z])
     assert set(tr.find_deadlock()) == {'a', 'b', 'c'}
+
+
+# ------------------------------------------------------------------ fairness + dead-end swap
+def test_waiting_robot_gets_a_freed_zone_first(g):
+    tr = TrafficManager.from_graph(g)
+    tr.request('b', ['E_A2'])
+    assert tr.request('a', ['E_A2'])[1] == 'E_A2'          # a waits for it
+    tr.release('b', ['E_A2'])
+    assert tr.request('c', ['E_A2'])[1] == 'E_A2'          # newcomer c must queue behind a
+    assert tr.request('a', ['E_A2'])[1] is None            # a gets it
+
+
+def test_two_waiters_do_not_block_each_other(g):
+    tr = TrafficManager.from_graph(g)
+    tr.request('x', ['E_A2'])
+    tr.request('a', ['E_A2'])                              # a waits first
+    tr.request('b', ['E_A2'])                              # then b
+    tr.release('x', ['E_A2'])
+    assert tr.request('b', ['E_A2'])[1] == 'E_A2'          # b is behind a
+    assert tr.request('a', ['E_A2'])[1] is None            # a first
+    tr.release('a', ['E_A2'])
+    assert tr.request('b', ['E_A2'])[1] is None            # then b: no mutual blocking
+
+
+def test_victim_order_lowest_priority_first():
+    assert TrafficManager.victim_order(['r3', 'r1'], {'r1': -1, 'r3': 0}) == ['r1', 'r3']
+    assert TrafficManager.victim_order(['b', 'a'], {}) == ['a', 'b']
+
+
+def test_dead_end_station_swap_is_resolved_by_the_other_robot(g):
+    """robot1 sits in dead-end DP2 and wants out through E_A2; robot3 sits in E_A2 and wants DP2.
+    robot1 has no free neighbour (the FMS then asks robot3), robot3 steps back to E_A1; robot1
+    must get E_A2 before robot3 can come back (FIFO), then robot3 enters DP2."""
+    tr = TrafficManager.from_graph(g)
+    out_lane = g.edge('DP2', 'E_A2').zone
+    tr.request('robot1', ['DP2'])
+    tr.request('robot3', ['E_A2'])
+    assert tr.request('robot1', ['DP2', out_lane, 'E_A2'])[1] == 'E_A2'
+    tr.release('robot1', [out_lane])                       # the FMS drops a lane it cannot cross
+    assert tr.request('robot3', ['E_A2', out_lane, 'DP2'])[1] == 'DP2'
+    tr.release('robot3', [out_lane])
+    cycle = tr.find_deadlock()
+    assert set(cycle) == {'robot1', 'robot3'}
+    assert TrafficManager.victim_order(cycle, {'robot1': -1, 'robot3': 0}) == ['robot1', 'robot3']
+    # robot1 cannot side-step: its only neighbour E_A2 is held by robot3
+    assert not tr.free_for('robot1', 'E_A2')
+    # robot3 side-steps to E_A1 (frees E_A2 on arrival)
+    tr.release_all('robot3', keep=['E_A1'])
+    tr.request('robot3', ['E_A1'])
+    assert tr.find_deadlock() is None
+    # robot3 tries to go straight back: robot1 was waiting first, so robot3 must wait
+    lane_13 = g.edge('E_A1', 'E_A2').zone
+    assert tr.request('robot3', ['E_A1', lane_13, 'E_A2'])[1] == 'E_A2'
+    tr.release('robot3', [lane_13])
+    assert tr.request('robot1', [out_lane, 'E_A2'])[1] is None
+    tr.release_all('robot1', keep=['E_A2'])                # robot1 leaves DP2 for E_A2 and on
+    tr.release_all('robot1')
+    assert tr.request('robot3', ['E_A2', out_lane, 'DP2'])[1] is None
